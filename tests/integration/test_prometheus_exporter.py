@@ -41,6 +41,40 @@ def _get_free_port() -> int:
         return sock.getsockname()[1]
 
 
+def _describe_task(task: asyncio.Task[Any]) -> str:
+    stack = " -> ".join(
+        f"{frame.f_code.co_name}:{frame.f_lineno}"
+        for frame in task.get_stack()
+    )
+    exception = task.exception() if task.done() and not task.cancelled() else None
+    return (
+        f"{task.get_name()}(done={task.done()}, cancelled={task.cancelled()}, "
+        f"stack={stack!r}, exception={exception!r})"
+    )
+
+
+async def _shutdown_registry_with_diagnostics(registry: ExporterRegistry) -> None:
+    try:
+        await asyncio.wait_for(registry.shutdown(), timeout=10)
+    except asyncio.TimeoutError as exc:
+        queue = registry._queue
+        workers = ", ".join(_describe_task(task) for task in registry._workers)
+        healthcheck_worker = registry._healthcheck_worker
+        healthcheck = (
+            _describe_task(healthcheck_worker)
+            if healthcheck_worker is not None
+            else "none"
+        )
+        locks = [lock.locked() for lock in registry._exporter_locks.values()]
+        raise AssertionError(
+            "ExporterRegistry.shutdown() timed out after 10 seconds: "
+            f"queue_size={queue.qsize() if queue is not None else None}, "
+            f"unfinished_tasks={queue._unfinished_tasks if queue is not None else None}, "
+            f"workers=[{workers}], healthcheck_worker={healthcheck}, "
+            f"exporter_locks={locks}"
+        ) from exc
+
+
 def _prometheus_port_is_available(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         try:
@@ -584,7 +618,7 @@ async def test_prometheus_exporter_integration_with_registry_and_tool(monkeypatc
         assert 'tool_execution_count_total{status="success",tool_name="sample_tool"} 1.0' in response.text
         assert 'tool_execution_duration_seconds_count{status="success",tool_name="sample_tool"} 1.0' in response.text
     finally:
-        await registry.shutdown()
+        await _shutdown_registry_with_diagnostics(registry)
 
 
 @pytest.mark.integration
@@ -624,4 +658,4 @@ async def test_incompatible_schema_for_prometheus_exporter(monkeypatch):
         assert 'tool_execution_count_total{status="success",tool_name="sample_tool"} 1.0' in response.text
         assert 'tool_execution_duration_seconds_count{status="success",tool_name="sample_tool"} 1.0' in response.text
     finally:
-        await registry.shutdown()
+        await _shutdown_registry_with_diagnostics(registry)
