@@ -82,6 +82,7 @@ class OpenTelemetryExporter(BaseExporter):
         self._meter_provider = None
         self._logger_provider = None
         self._log_record_class = None
+        self._get_current_span = None
         self._connected = False
         self._cleanup_task: asyncio.Task | None = None
         self._metric_instruments: dict[tuple[str, MetricType, str], Any] = {}
@@ -152,6 +153,7 @@ class OpenTelemetryExporter(BaseExporter):
                 NonRecordingSpan,
                 Status as OTelStatus,
                 StatusCode,
+                get_current_span,
                 set_span_in_context,
             )
         except ImportError as exc:
@@ -166,6 +168,7 @@ class OpenTelemetryExporter(BaseExporter):
         self._status_code = StatusCode
         self._severity_number = SeverityNumber
         self._log_record_class = getattr(sdk_logs, "LogRecord", None)
+        self._get_current_span = get_current_span
 
         resource = Resource.create({"service.name": self.service_name})
         base_endpoint = self.endpoint.rstrip("/")
@@ -452,9 +455,13 @@ class OpenTelemetryExporter(BaseExporter):
             attributes["environment"] = event.environment
         if event.version:
             attributes["version"] = event.version
+        span_context = self._get_current_span().get_span_context()
 
         if self._log_record_class is not None:
             log_record = self._log_record_class(
+                trace_id=span_context.trace_id,
+                span_id=span_context.span_id,
+                trace_flags=span_context.trace_flags,
                 severity_number=severity,
                 severity_text=event.level.value,
                 body=event.message,
@@ -510,6 +517,7 @@ class OpenTelemetryExporter(BaseExporter):
         self._meter_provider = None
         self._logger_provider = None
         self._log_record_class = None
+        self._get_current_span = None
         self.tracer = None
         self.meter = None
         self.otel_logger = None

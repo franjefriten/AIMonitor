@@ -343,6 +343,8 @@ async def test_opentelemetry_exporter_maps_metrics_and_logs(monkeypatch):
     log_record = log_exporter.get_finished_logs()[0].log_record
     assert log_record.body == "service unavailable"
     assert log_record.severity_text == "critical"
+    assert log_record.trace_id == 0
+    assert log_record.span_id == 0
     assert log_record.attributes == {
         "source": "worker",
         "environment": "DEV",
@@ -416,3 +418,60 @@ async def test_opentelemetry_exporter_authenticates_with_bearer_token(
         request == ("/v1/traces", f"Bearer {token}", 200)
         for request in received_requests
     )
+
+
+@pytest.mark.integration
+@pytest.mark.opentelemetry
+@pytest.mark.asyncio
+async def test_opentelemetry_exporter_sends_unscoped_logs_over_otlp_http(monkeypatch):
+    pytest.importorskip(
+        "opentelemetry.exporter.otlp.proto.http._log_exporter",
+        reason="The opentelemetry extra is required for this integration test",
+    )
+
+    received_requests = []
+
+    class OTLPLogReceiver(BaseHTTPRequestHandler):
+        def do_POST(self):
+            content_length = int(self.headers.get("Content-Length", "0"))
+            payload = self.rfile.read(content_length)
+            received_requests.append((self.path, payload))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-protobuf")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "false")
+    with ThreadingHTTPServer(("127.0.0.1", 0), OTLPLogReceiver) as receiver:
+        receiver_thread = Thread(target=receiver.serve_forever, daemon=True)
+        receiver_thread.start()
+        exporter = OpenTelemetryExporter(
+            enabled=True,
+            endpoint=f"http://127.0.0.1:{receiver.server_port}",
+            logs_enabled=True,
+        )
+        try:
+            await exporter.connect()
+            await exporter.export(
+                [
+                    LogEvent(
+                        message="unscoped-log",
+                        level=LogStatus.INFO,
+                        source="integration-test",
+                    )
+                ]
+            )
+        finally:
+            try:
+                await exporter.close()
+            finally:
+                receiver.shutdown()
+                receiver_thread.join()
+
+    assert len(received_requests) == 1
+    path, payload = received_requests[0]
+    assert path == "/v1/logs"
+    assert payload
