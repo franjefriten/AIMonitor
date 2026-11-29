@@ -551,6 +551,7 @@ async def test_prometheus_server_restart_resumes_scraping():
 @pytest.mark.integration
 @pytest.mark.asyncio
 @pytest.mark.prometheus
+@pytest.mark.timeout(60)
 async def test_prometheus_exporter_integration_with_registry_and_tool(monkeypatch):
     registry = ExporterRegistry(batch_size=1)
     port = _get_free_port()
@@ -589,6 +590,7 @@ async def test_prometheus_exporter_integration_with_registry_and_tool(monkeypatc
 @pytest.mark.integration
 @pytest.mark.asyncio
 @pytest.mark.prometheus
+@pytest.mark.timeout(60)
 async def test_incompatible_schema_for_prometheus_exporter(monkeypatch):
 
     registry = ExporterRegistry(batch_size=1)

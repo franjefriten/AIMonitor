@@ -1,3 +1,4 @@
+import asyncio
 import random
 from datetime import datetime, timezone
 from aimonitor.core.event import MCPEvent , SpanEvent
@@ -8,14 +9,32 @@ from aimonitor.core.registry import registry
 from aimonitor.telemetry.api import telemetry_producer
 
 
+_REGISTRY_RESET_TIMEOUT_SECONDS = 30
+
+
+async def _reset_registry(phase: str) -> None:
+    try:
+        await asyncio.wait_for(
+            registry.reset(),
+            timeout=_REGISTRY_RESET_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError as exc:
+        raise TimeoutError(
+            f"Timed out resetting runtime singletons {phase} after "
+            f"{_REGISTRY_RESET_TIMEOUT_SECONDS} seconds."
+        ) from exc
+
+
 @pytest_asyncio.fixture(autouse=True)
 async def reset_runtime_singletons():
     """Start each test with a clean registry, settings singleton, and telemetry manager."""
-    await registry.reset()
+    await _reset_registry("before the test")
     get_settings().reset()
     telemetry_producer.reset()
-    yield
-    await registry.reset()
+    try:
+        yield
+    finally:
+        await _reset_registry("after the test")
 
 
 def _generate_mcp_event():

@@ -54,6 +54,10 @@ jobs:
                     python -m pip install -e ".[opentelemetry,sqlite,kafka,prometheus]"
                   fi
 
+            - name: Install test dependencies
+              run: |
+                  python -m pip install pytest pytest-asyncio pytest-timeout
+
             - name: Run unit tests
               run: |
                   python -m pytest tests/unit -vv
