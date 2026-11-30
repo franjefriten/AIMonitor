@@ -201,7 +201,6 @@ After:
 from aimonitor.core.event import MCPEvent
 from aimonitor.exporters.base import BaseExporter
 from aimonitor.configs.config import get_settings
-from aimonitor.telemetry.api import telemetry_producer
 from aimonitor.utils.logger import logger
 from aimonitor.bootstrap import initialize_monitor
 ```

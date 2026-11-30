@@ -6,7 +6,6 @@ import pytest_asyncio
 
 from aimonitor.configs.config import get_settings
 from aimonitor.core.registry import registry
-from aimonitor.telemetry.api import telemetry_producer
 
 
 _REGISTRY_RESET_TIMEOUT_SECONDS = 30
@@ -27,10 +26,9 @@ async def _reset_registry(phase: str) -> None:
 
 @pytest_asyncio.fixture(autouse=True)
 async def reset_runtime_singletons():
-    """Start each test with a clean registry, settings singleton, and telemetry manager."""
+    """Start each test with a clean registry and settings singleton."""
     await _reset_registry("before the test")
     get_settings().reset()
-    telemetry_producer.reset()
     try:
         yield
     finally:

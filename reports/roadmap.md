@@ -19,14 +19,13 @@ The project currently provides:
 - Explicit health states, including `STARTING`, `HEALTHY`, `DOWN`, `FAILURE`, `RECOVERING`, `STOPPED`, and `UNUSED`.
 - Healthcheck retries, timeouts, transition tracking, recovery attempts, and shutdown handling.
 - Separate liveness and readiness APIs.
-- A `TelemetryProducer` / `TelemetryConsumer` split.
 - A Kafka exporter with configurable producer settings.
 - Built-in exporters for Console, File, SQLite, Webhook/HTTP, Prometheus, and OpenTelemetry.
 - Initial configuration placeholders for MongoDB and PostgreSQL destinations, but no completed MongoDB or PostgreSQL exporters.
 - MCP-oriented tool decorators, trace/span events, and OpenTelemetry integration.
 - A framework-agnostic decorator path, but no native FastMCP, smolagents, or LangChain adapters.
 - Nested configuration sections alongside the existing public configuration surface.
-- Unit coverage for healthcheck lifecycle, configuration, telemetry, exporters, and bootstrap behavior.
+- Unit coverage for healthcheck lifecycle, configuration, exporters, and bootstrap behavior.
 
 The main remaining risk is not the absence of features. It is the consistency of behavior across exporters, configuration paths, integration environments, and operational failure modes.
 
@@ -630,9 +629,8 @@ framework.
   - healthcheck duration;
   - recovery attempts.
 - Add snapshot staleness information so consumers can distinguish an unhealthy exporter from an old result.
-- Emit structured transition events for exporter and SDK health changes.
-- Keep `TelemetryProducer` best-effort and non-blocking for application operations.
-- Keep `TelemetryConsumer` local and read-only; do not add backend queries to the core API.
+- Log exporter and SDK health transitions and retain their state in registry snapshots.
+- Keep the liveness and readiness APIs local and read-only; do not add backend queries to the core API.
 - Redact credentials and sensitive connection details from diagnostics and logs.
 - Define log levels and message formats for repeated healthcheck and recovery failures.
 
@@ -640,7 +638,7 @@ framework.
 
 - Operators can explain why an exporter is unhealthy from snapshots and logs.
 - Queue saturation and slow batches are visible without enabling an external backend.
-- Telemetry failures never break export or lifecycle operations.
+- Diagnostics never break export or lifecycle operations.
 - Diagnostic output contains no secrets.
 
 ## Phase 9: Performance and Reliability

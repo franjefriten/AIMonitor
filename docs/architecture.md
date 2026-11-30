@@ -9,7 +9,8 @@ AIMonitor is built as a modular monitoring framework for MCP workflows, with a c
 
 The repository is organized into:
 
-- `src/aimonitor/core/`: event model, registry, and decorators for tool monitoring
+- `src/aimonitor/core/`: event model, registry, and trace primitives
+- `src/aimonitor/sdk/`: public SDK health APIs and native monitoring API
 - `src/aimonitor/exporters/`: output adapters for console, file, SQLite, Webhook/HTTP, Prometheus, OpenTelemetry, and Kafka
 - `src/aimonitor/telemetry/`: internal SDK telemetry manager and OpenTelemetry integration
 - `src/aimonitor/configs/`: settings model and environment handling
@@ -25,9 +26,10 @@ Public imports use the `aimonitor` namespace, for example
 The `ExporterRegistry` collects exporters and manages background workers that process event batches.
 It supports multiple exporter implementations and handles exporter failure without breaking the main workflow.
 
-### `core.decorators`
+### `sdk.native`
 
-The `monitor_tool` decorator wraps tool execution and produces `MCPEvent` payloads. It also:
+The native SDK exposes `monitor` and decorators such as `monitor_tool`. It wraps
+tool execution and produces monitoring signals through the shared registry. It also:
 
 - records execution time
 - redact sensitive fields
@@ -76,26 +78,18 @@ records `MetricEvent` values with counters, histograms, or gauges, and exports
 OpenTelemetry providers. Sensitive event fields such as `args`, `result`, and
 metadata are not exported by default.
 
-## Internal telemetry vs event export
+## Registry health and event export
 
-AIMonitor separates two observability flows:
+The `ExporterRegistry` owns the authoritative health snapshot for registered
+exporters and aggregate SDK readiness. The public liveness and readiness helpers
+in `aimonitor.sdk` read process state and this snapshot; healthchecks and
+transitions are not duplicated into a separate internal OpenTelemetry provider.
 
-1. Internal SDK telemetry
-   - lives in `telemetry/api.py`
-   - `TelemetryProducer` records internal events, exporter healthchecks, and metrics
-   - `TelemetryConsumer` reads local telemetry availability and registry-owned SDK readiness
-<<<<<<< Updated upstream
-   - can be enabled by `AIMONITOR__TELEMETRY__INNER_TELEMETRY`
-=======
-   - can be configured explicitly with `configure_internal_telemetry()`
->>>>>>> Stashed changes
-
-2. MCP event export
-   - uses the exporter registry
-   - sends actual tool usage events and metrics
-   - can be exported to OpenTelemetry or other supported backends
-
-The OpenTelemetry integration is write-oriented. AIMonitor does not expose a generic query API for traces or metrics stored in an external backend; backend queries must use that backend's own client or HTTP API.
+User-facing signals use the same registry for delivery to configured exporters.
+The OpenTelemetry exporter is an ordinary event exporter and does not own or
+replace registry health state. AIMonitor does not expose a generic query API for
+traces or metrics stored in an external backend; backend queries must use that
+backend's own client or HTTP API.
 
 ## Configuration
 

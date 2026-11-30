@@ -71,7 +71,7 @@ Check that AIMonitor is installed correctly:
 
 ```python
 import aimonitor
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 from aimonitor.core.registry import registry
 
 print("✅ AIMonitor installed successfully!")

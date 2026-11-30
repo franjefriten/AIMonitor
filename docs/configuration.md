@@ -23,40 +23,18 @@ The `initialize_monitor()` function:
 
 ## Environment variables
 
-Environment variables use the `AIMONITOR__` prefix. A double underscore separates
-nested sections; underscores inside a field name remain single. For example,
-`AIMONITOR__EXPORTERS__PROMETHEUS__URL` maps to
-`settings.exporters.prometheus.url`. Common examples:
+All settings accept the `AIMONITOR_` prefix. Common examples:
 
 ```bash
-<<<<<<< Updated upstream
-AIMONITOR__APP__ENV_CODE=DEV
-AIMONITOR__TRACKING__TRACK_METRICS=true
-AIMONITOR__TRACKING__TRACK_EVENTS=true
-AIMONITOR__TRACKING__TRACK_LOGS=true
-AIMONITOR__TELEMETRY__INNER_TELEMETRY=false
-AIMONITOR__TELEMETRY__HEALTHCHECK_ENABLED=true
-AIMONITOR__TELEMETRY__HEALTHCHECK_INTERVAL=60
-AIMONITOR__EXPORTERS__PROMETHEUS__URL=http://localhost:9000
-AIMONITOR__EXPORTERS__SQLITE__URI=./aimonitor.sqlite
-AIMONITOR__EXPORTERS__FILE__PATH=./logs
-AIMONITOR__EXPORTERS__FILE__MAX_MB_PER_FILE=10.0
-AIMONITOR__EXPORTERS__RETRIES_POLICY=3
-AIMONITOR__EXPORTERS__OTEL__ENABLED=true
-AIMONITOR__EXPORTERS__OTEL__SERVICE_NAME=my-service
-AIMONITOR__EXPORTERS__OTEL__SPAN_PREFIX=mcp.tool
-AIMONITOR__EXPORTERS__OTEL__ENDPOINT=http://localhost:4318
-AIMONITOR__EXPORTERS__OTEL__SIGNALS__TRACES=true
-AIMONITOR__EXPORTERS__OTEL__SIGNALS__METRICS=false
-AIMONITOR__EXPORTERS__OTEL__SIGNALS__LOGS=false
-AIMONITOR__EXPORTERS__OTEL__METRICS_EXPORT_INTERVAL_MS=60000
-=======
 AIMONITOR_ENV=ENV
 AIMONITOR_TRACK_METRICS=true
 AIMONITOR_TRACK_EVENTS=true
 AIMONITOR_TRACK_LOGS=true
 AIMONITOR_HEALTHCHECK_ENABLED=true
 AIMONITOR_HEALTHCHECK_INTERVAL=60
+AIMONITOR_HEALTHCHECK_TIMEOUT=10
+AIMONITOR_HEALTHCHECK_RETRY_POLICY=3
+AIMONITOR_HEALTHCHECK_RECOVERY_TIMEOUT=10
 AIMONITOR_PROMETHEUS_URL=http://localhost:9000
 AIMONITOR_SQLITE_URI=./aimonitor.sqlite
 AIMONITOR_FILE_PATH=./logs
@@ -70,7 +48,6 @@ AIMONITOR_OTEL_TRACES_ENABLED=true
 AIMONITOR_OTEL_METRICS_ENABLED=false
 AIMONITOR_OTEL_LOGS_ENABLED=false
 AIMONITOR_OTEL_METRICS_EXPORT_INTERVAL_MS=60000
->>>>>>> Stashed changes
 ```
 
 ### Secret references in YAML
@@ -94,16 +71,12 @@ export KAFKA_USERNAME="aimonitor-user"
 export KAFKA_PASSWORD="..."
 ```
 
-The name after `$secrets.` is looked up exactly as written; it does not use the
-`AIMONITOR__` prefix. YAML loading fails explicitly if the variable is missing
-or empty. This syntax is supported when loading YAML; JSON loading does not
-resolve it.
-Prometheus exporter settings can also be supplied directly through
-`AIMONITOR__EXPORTERS__PROMETHEUS__BEARER_TOKEN`.
+The name after `$secrets.` is looked up exactly as written; it does not use the `AIMONITOR_` prefix. YAML loading fails explicitly if the variable is missing or empty. This syntax is supported when loading YAML; JSON loading does not resolve it.
+Prometheus exporter settings can also be supplied directly through `AIMONITOR_PROMETHEUS_BEARER_TOKEN`.
 
 ## YAML configuration
 
-AIMonitor accepts a nested exporter layout, including Kafka producer settings and health checks:
+AIMonitor accepts nested exporter and health configuration:
 
 ```yaml
 app:
@@ -227,26 +200,17 @@ The most relevant defaults are:
 
 | Section                      | Setting                  | Default                                                      |
 | ---------------------------- | ------------------------ | ------------------------------------------------------------ |
-| `app`                      | `env_code`             | `DEV`                                                      |
+| `app`                      | `env`                  | `ENV`                                                      |
 | `app`                      | `logger_level`         | `INFO`                                                     |
 | `tracking`                 | `enabled`              | `true`                                                     |
 | `tracking`                 | `track_metrics`        | `true`                                                     |
 | `tracking`                 | `track_events`         | `true`                                                     |
 | `tracking`                 | `track_logs`           | `true`                                                     |
-<<<<<<< Updated upstream
-| `telemetry`                | `inner_telemetry`      | `false`                                                    |
-| `telemetry`                | `healthcheck_enabled`  | `true`                                                     |
-| `telemetry`                | `healthcheck_interval` | `60` seconds                                               |
-| `telemetry`                | `healthcheck_timeout` | `10` seconds                                               |
-| `telemetry`                | `healthcheck_retry_policy` | `3`                                                     |
-| `telemetry`                | `healthcheck_recovery_timeout` | `10` seconds                                       |
-=======
 | `health`                   | `healthcheck_enabled`  | `true`                                                     |
 | `health`                   | `healthcheck_interval` | `60` seconds                                               |
-| `health`                   | `healthcheck_timeout` | `10` seconds                                               |
+| `health`                   | `healthcheck_timeout`  | `10` seconds                                               |
 | `health`                   | `healthcheck_retry_policy` | `3`                                                     |
-| `health`                   | `healthcheck_recovery_timeout` | `10` seconds                                       |
->>>>>>> Stashed changes
+| `health`                   | `healthcheck_recovery_timeout` | `10` seconds                                         |
 | `security`                 | `sensitive_keys`       | password, token, api_key, secret, and other credential names |
 | `exporters.redis`          | `enabled`              | `false`                                                    |
 | `exporters.redis`          | `url`                  | `null`                                                     |
@@ -284,7 +248,7 @@ The most relevant defaults are:
 
 The exporter constructors also have explicit standalone defaults. Bootstrap passes the configured values when an exporter is initialized.
 
-### Health checks
+### Healthchecks
 
 - `health.healthcheck_enabled`
 - `health.healthcheck_interval`
@@ -292,7 +256,9 @@ The exporter constructors also have explicit standalone defaults. Bootstrap pass
 - `health.healthcheck_retry_policy`
 - `health.healthcheck_recovery_timeout`
 
-These settings control the background exporter health-check and recovery loop.
+These control the registry-owned background healthcheck and recovery loop. The
+registry snapshot is authoritative; internal OpenTelemetry health reporting is
+not part of the SDK.
 
 ### Kafka exporter
 
@@ -311,7 +277,7 @@ These settings control the background exporter health-check and recovery loop.
 
 Settings are applied in this order (highest to lowest priority):
 
-1. **Environment variables** (`AIMONITOR__` prefix; `__` separates nested sections)
+1. **Environment variables** (`AIMONITOR_*` prefix)
 2. Runtime values from `load_from_yaml()` / `load_from_json()`
 3. Built-in defaults in `AIMonitorSettings`
 
@@ -335,7 +301,7 @@ You can extend this list with:
 
 ```python
 settings = get_settings()
-settings.security.sensitive_keys.add("my_secret_field")
+settings.sensitive_keys.add("my_secret_field")
 ```
 
 ## Troubleshooting

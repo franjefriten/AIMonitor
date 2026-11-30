@@ -39,34 +39,21 @@ AIMonitor supports environment variables, `.env` files, and runtime YAML/JSON fi
 ### Environment variables
 
 ```bash
-<<<<<<< Updated upstream
-AIMONITOR__APP__ENV_CODE=DEV
-AIMONITOR__TRACKING__TRACK_METRICS=true
-AIMONITOR__TRACKING__TRACK_EVENTS=true
-AIMONITOR__TRACKING__TRACK_LOGS=true
-AIMONITOR__TELEMETRY__INNER_TELEMETRY=false
-AIMONITOR__TELEMETRY__HEALTHCHECK_ENABLED=true
-AIMONITOR__TELEMETRY__HEALTHCHECK_INTERVAL=60
-AIMONITOR__EXPORTERS__PROMETHEUS__URL=http://localhost:9000
-AIMONITOR__EXPORTERS__SQLITE__URI=./aimonitor.sqlite
-AIMONITOR__EXPORTERS__FILE__PATH=./logs
-AIMONITOR__EXPORTERS__OTEL__ENABLED=true
-AIMONITOR__EXPORTERS__OTEL__SERVICE_NAME=my-service
-AIMONITOR__EXPORTERS__OTEL__SPAN_PREFIX=mcp.tool
-=======
 AIMONITOR_ENV=ENV
 AIMONITOR_TRACK_METRICS=true
 AIMONITOR_TRACK_EVENTS=true
 AIMONITOR_TRACK_LOGS=true
 AIMONITOR_HEALTHCHECK_ENABLED=true
 AIMONITOR_HEALTHCHECK_INTERVAL=60
+AIMONITOR_HEALTHCHECK_TIMEOUT=10
+AIMONITOR_HEALTHCHECK_RETRY_POLICY=3
+AIMONITOR_HEALTHCHECK_RECOVERY_TIMEOUT=10
 AIMONITOR_PROMETHEUS_URL=http://localhost:9000
 AIMONITOR_SQLITE_URI=./aimonitor.sqlite
 AIMONITOR_FILE_EXPORTER_LOGS=./logs
 AIMONITOR_OTEL_MCP_EXPORTER_ENABLED=true
 AIMONITOR_OTEL_MCP_SERVICE_NAME=my-service
 AIMONITOR_OTEL_MCP_SPAN_PREFIX=mcp.tool
->>>>>>> Stashed changes
 ```
 
 ## Basic usage
@@ -74,7 +61,7 @@ AIMONITOR_OTEL_MCP_SPAN_PREFIX=mcp.tool
 ### Instrumenting a tool
 
 ```python
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 
 @monitor_tool
 async def fetch_data(user_id: str, limit: int = 10):
@@ -262,7 +249,7 @@ async def main():
 ```python
 import asyncio
 from aimonitor.bootstrap import initialize_monitor
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 
 @monitor_tool
 async def process_request(request_id: str, api_key: str):
