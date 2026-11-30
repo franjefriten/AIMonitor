@@ -305,6 +305,7 @@ exporters:
 @pytest.mark.integration
 @pytest.mark.kafka
 @pytest.mark.asyncio
+@pytest.mark.timeout(60)
 async def test_kafka_healthcheck_returns_true_when_kafka_is_healthy(tmp_path, isolated_settings, kafka_container):
     config_path = tmp_path / "aimonitor.yaml"
     config_path.write_text(
@@ -344,7 +345,6 @@ exporters:
 """.strip().format(_TEST_TOPIC)
     )
     await isolated_settings.load_from_yaml(config_path)
-    registry = ExporterRegistry(batch_size=3)
     print(f"[kafka_settings] {isolated_settings.get_kafka_config()}")
     kafka_exporter = KafkaExporter(
         kafka_configs=isolated_settings.get_kafka_config(),
@@ -352,12 +352,11 @@ exporters:
             SignalType.EVENT: _TEST_TOPIC,
         }
     )
-    registry.register(kafka_exporter)
-    result = await kafka_exporter.healthcheck()
-    assert result is True
-
-    await kafka_exporter.close()
-    await registry.shutdown()
+    try:
+        result = await asyncio.wait_for(kafka_exporter.healthcheck(), timeout=10)
+        assert result is True
+    finally:
+        await asyncio.wait_for(kafka_exporter.close(), timeout=10)
 
 @pytest.mark.integration
 @pytest.mark.kafka
