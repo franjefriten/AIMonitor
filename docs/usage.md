@@ -43,9 +43,11 @@ AIMONITOR_ENV=ENV
 AIMONITOR_TRACK_METRICS=true
 AIMONITOR_TRACK_EVENTS=true
 AIMONITOR_TRACK_LOGS=true
-AIMONITOR_INNER_TELEMETRY=false
 AIMONITOR_HEALTHCHECK_ENABLED=true
 AIMONITOR_HEALTHCHECK_INTERVAL=60
+AIMONITOR_HEALTHCHECK_TIMEOUT=10
+AIMONITOR_HEALTHCHECK_RETRY_POLICY=3
+AIMONITOR_HEALTHCHECK_RECOVERY_TIMEOUT=10
 AIMONITOR_PROMETHEUS_URL=http://localhost:9000
 AIMONITOR_SQLITE_URI=./aimonitor.sqlite
 AIMONITOR_FILE_EXPORTER_LOGS=./logs
@@ -59,7 +61,7 @@ AIMONITOR_OTEL_MCP_SPAN_PREFIX=mcp.tool
 ### Instrumenting a tool
 
 ```python
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 
 @monitor_tool
 async def fetch_data(user_id: str, limit: int = 10):
@@ -158,8 +160,7 @@ tracking:
   track_events: true
   track_logs: true
 
-telemetry:
-  inner_telemetry: false
+health:
   healthcheck_enabled: true
   healthcheck_interval: 60
 
@@ -248,7 +249,7 @@ async def main():
 ```python
 import asyncio
 from aimonitor.bootstrap import initialize_monitor
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 
 @monitor_tool
 async def process_request(request_id: str, api_key: str):

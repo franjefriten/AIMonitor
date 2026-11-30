@@ -7,7 +7,6 @@ import pytest
 from aimonitor.bootstrap import initialize_monitor, shutdown_monitor
 from aimonitor.configs.config import AIMonitorSettings, get_settings
 from aimonitor.core.registry import registry
-from aimonitor.telemetry.api import telemetry_producer
 from aimonitor.exporters.base import BaseExporter
 
 
@@ -172,19 +171,13 @@ exporters:
 
 
 @pytest.mark.asyncio
-async def test_shutdown_monitor_resets_settings_before_telemetry(monkeypatch):
+async def test_shutdown_monitor_resets_settings():
     settings = get_settings()
-    settings.telemetry.inner_telemetry = True
-    observed_settings = []
-
-    def observe_reset():
-        observed_settings.append(settings.telemetry.inner_telemetry)
-
-    monkeypatch.setattr(telemetry_producer, "reset", observe_reset)
+    settings.healthcheck_enabled = False
 
     await shutdown_monitor()
 
-    assert observed_settings == [False]
+    assert settings.healthcheck_enabled is True
 
 
 @pytest.mark.asyncio
@@ -452,7 +445,7 @@ exporters:
   prometheus:
     enabled: true
     url: "http://loaded-host:9000"
-telemetry:
+health:
   healthcheck_interval: 15
 """.strip()
     )
@@ -470,12 +463,11 @@ telemetry:
 
 
 @pytest.mark.asyncio
-async def test_initialize_monitor_reads_internal_telemetry_healthcheck_settings(tmp_path):
-    config_path = tmp_path / "telemetry_aimonitor.yaml"
+async def test_initialize_monitor_reads_healthcheck_settings(tmp_path):
+    config_path = tmp_path / "health_aimonitor.yaml"
     config_path.write_text(
         """
-telemetry:
-  inner_telemetry: true
+health:
   healthcheck_enabled: true
   healthcheck_interval: 15
 """.strip()
@@ -484,22 +476,21 @@ telemetry:
     settings = AIMonitorSettings()
     await settings.load_from_yaml(config_path)
 
-    assert settings.inner_telemetry is True
     assert settings.healthcheck_enabled is True
     assert settings.healthcheck_interval == 15
+    assert settings.health.healthcheck_interval == 15
 
     await registry.shutdown()
 
 
 @pytest.mark.asyncio
-async def test_nested_config_sections_are_available_for_runtime_and_compatibility(tmp_path):
+async def test_nested_config_sections_are_available_for_runtime(tmp_path):
     config_path = tmp_path / "nested_aimonitor.yaml"
     config_path.write_text(
         """
 app:
   env: STG
-telemetry:
-  inner_telemetry: true
+health:
   healthcheck_enabled: true
   healthcheck_interval: 25
 exporters:
@@ -517,9 +508,8 @@ exporters:
     await settings.load_from_yaml(config_path)
 
     assert settings.app.env_code == "STG"
-    assert settings.telemetry.inner_telemetry is True
-    assert settings.telemetry.healthcheck_enabled is True
-    assert settings.telemetry.healthcheck_interval == 25
+    assert settings.health.healthcheck_enabled is True
+    assert settings.health.healthcheck_interval == 25
     assert settings.exporters.kafka.enabled is True
     assert settings.exporters.kafka.bootstrap_servers == "localhost:9092"
     assert settings.exporters.kafka.producer.max_workers == 7

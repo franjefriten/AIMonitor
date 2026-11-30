@@ -36,18 +36,6 @@ _TRACK_EVENTS_ALIASES = frozenset({"events", "track_events", "trackEvents", "tra
 _TRACK_LOGS_ALIASES = frozenset({"logs", "track_logs", "trackLogs", "track-logs"})
 _SENSITIVE_KEYS_ALIASES = frozenset({"sensitive_keys", "sensitive-keys", "sensitiveKeys"})
 _FILE_EXPORTER_LOGS_ALIASES = frozenset({"file_path", "file-path", "filePath", "log_path", "log-path", "logPath"})
-_INNER_TELEMETRY_ALIASES = frozenset({
-    "inner_telemetry",
-    "innerTelemetry",
-    "inner-telemetry",
-    "telemetry",
-    "track_telemetry",
-    "trackTelemetry",
-    "track-telemetry",
-    "enable-telemetry",
-    "enableTelemetry",
-    "enable_telemetry"
-})
 _HEALTHCHECK_ENABLED_ALIASES = frozenset({
     "healthcheck_enabled",
     "healthcheck-enabled",
@@ -63,8 +51,6 @@ _HEALTHCHECK_INTERVAL_ALIASES = frozenset({
     "healthcheckInterval",
     "exporter_healthcheck_interval",
     "exporterHealthcheckInterval",
-    "telemetry_healthcheck_interval",
-    "telemetryHealthcheckInterval",
 })
 _HEALTHCHECK_TIMEOUT_ALIASES = frozenset({
     "healthcheck_timeout",
@@ -236,13 +222,12 @@ class TrackingSettings(BaseModel):
     track_logs: bool = Field(default=True, description="Whether logs are tracked")
 
 
-class TelemetrySettings(BaseModel):
-    inner_telemetry: bool = Field(
-        default=False,
-        description="Whether exporter healthcheck events are sent to OpenTelemetry",
-    )
+class HealthSettings(BaseModel):
     healthcheck_enabled: bool = Field(default=True, description="Whether the background exporter healthcheck loop is enabled")
     healthcheck_interval: int = Field(default=60, ge=1, description="Seconds between exporter health checks")
+    healthcheck_timeout: float = Field(default=10, ge=1, description="Timeout in seconds for each exporter health check")
+    healthcheck_retry_policy: int = Field(default=3, description="Retry policy for exporter health checks")
+    healthcheck_recovery_timeout: float = Field(default=10, ge=1, description="Timeout in seconds for exporter recovery attempts")
 
 
 class KafkaProducerSettings(BaseModel):
@@ -345,7 +330,7 @@ class AIMonitorSettings(BaseSettings):
 
     app: AppSettings = Field(default_factory=AppSettings)
     tracking: TrackingSettings = Field(default_factory=TrackingSettings)
-    telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
+    health: HealthSettings = Field(default_factory=HealthSettings)
     exporters: ExporterSettings = Field(default_factory=ExporterSettings)
 
     sensitive_keys: set[str] = Field(
@@ -603,12 +588,6 @@ class AIMonitorSettings(BaseSettings):
         validation_alias=AliasChoices(*_TRACK_LOGS_ALIASES)
     )
 
-    # inner telemetry
-    inner_telemetry: bool = Field(
-        default=False,
-        description="Whether exporter healthcheck events are sent to OpenTelemetry",
-        validation_alias=AliasChoices(*_INNER_TELEMETRY_ALIASES)
-    )
     healthcheck_enabled: bool = Field(
         default=True,
         description="Whether the registry background exporter healthcheck loop is enabled",
@@ -718,17 +697,18 @@ class AIMonitorSettings(BaseSettings):
             if track_logs is not None:
                 flattened_data["track_logs"] = track_logs
 
-            # inner telemetry
-            telemetry_data: dict = data.get("telemetry", {})
-            inner_telemetry = next(iter(telemetry_data.get(telemetry_label) for telemetry_label in _INNER_TELEMETRY_ALIASES if telemetry_label in telemetry_data), None)
-            if inner_telemetry is not None:
-                flattened_data["inner_telemetry"] = inner_telemetry
-            healthcheck_enabled = next(iter(telemetry_data.get(telemetry_label) for telemetry_label in _HEALTHCHECK_ENABLED_ALIASES if telemetry_label in telemetry_data), None)
-            if healthcheck_enabled is not None:
-                flattened_data["healthcheck_enabled"] = healthcheck_enabled
-            healthcheck_interval = next(iter(telemetry_data.get(telemetry_label) for telemetry_label in _HEALTHCHECK_INTERVAL_ALIASES if telemetry_label in telemetry_data), None)
-            if healthcheck_interval is not None:
-                flattened_data["healthcheck_interval"] = healthcheck_interval
+            # Healthcheck configuration
+            health_data: dict = data.get("health", {})
+            for setting_name, aliases in (
+                ("healthcheck_enabled", _HEALTHCHECK_ENABLED_ALIASES),
+                ("healthcheck_interval", _HEALTHCHECK_INTERVAL_ALIASES),
+                ("healthcheck_timeout", _HEALTHCHECK_TIMEOUT_ALIASES),
+                ("healthcheck_retry_policy", _HEALTHCHECK_RETRY_POLICY_ALIASES),
+                ("healthcheck_recovery_timeout", _HEALTHCHECK_RECOVERY_TIMEOUT_ALIASES),
+            ):
+                value = next((health_data[key] for key in aliases if key in health_data), None)
+                if value is not None:
+                    flattened_data[setting_name] = value
             
             # security
             security_data: dict = data.get("security", {})
@@ -953,17 +933,18 @@ class AIMonitorSettings(BaseSettings):
             if track_logs is not None:
                 flattened_data["track_logs"] = track_logs
 
-            # inner telemetry
-            telemetry_data: dict = data.get("telemetry", {})
-            inner_telemetry = next(iter(telemetry_data.get(telemetry_label) for telemetry_label in _INNER_TELEMETRY_ALIASES if telemetry_label in telemetry_data), None)
-            if inner_telemetry is not None:
-                flattened_data["inner_telemetry"] = inner_telemetry
-            healthcheck_enabled = next(iter(telemetry_data.get(telemetry_label) for telemetry_label in _HEALTHCHECK_ENABLED_ALIASES if telemetry_label in telemetry_data), None)
-            if healthcheck_enabled is not None:
-                flattened_data["healthcheck_enabled"] = healthcheck_enabled
-            healthcheck_interval = next(iter(telemetry_data.get(telemetry_label) for telemetry_label in _HEALTHCHECK_INTERVAL_ALIASES if telemetry_label in telemetry_data), None)
-            if healthcheck_interval is not None:
-                flattened_data["healthcheck_interval"] = healthcheck_interval
+            # Healthcheck configuration
+            health_data: dict = data.get("health", {})
+            for setting_name, aliases in (
+                ("healthcheck_enabled", _HEALTHCHECK_ENABLED_ALIASES),
+                ("healthcheck_interval", _HEALTHCHECK_INTERVAL_ALIASES),
+                ("healthcheck_timeout", _HEALTHCHECK_TIMEOUT_ALIASES),
+                ("healthcheck_retry_policy", _HEALTHCHECK_RETRY_POLICY_ALIASES),
+                ("healthcheck_recovery_timeout", _HEALTHCHECK_RECOVERY_TIMEOUT_ALIASES),
+            ):
+                value = next((health_data[key] for key in aliases if key in health_data), None)
+                if value is not None:
+                    flattened_data[setting_name] = value
             
             # security
             security_data: dict = data.get("security", {})
@@ -1197,10 +1178,12 @@ class AIMonitorSettings(BaseSettings):
             track_events=self.track_events,
             track_logs=self.track_logs,
         )
-        self.telemetry = TelemetrySettings(
-            inner_telemetry=self.inner_telemetry,
+        self.health = HealthSettings(
             healthcheck_enabled=self.healthcheck_enabled,
             healthcheck_interval=self.healthcheck_interval,
+            healthcheck_timeout=self.healthcheck_timeout,
+            healthcheck_retry_policy=self.healthcheck_retry_policy,
+            healthcheck_recovery_timeout=self.healthcheck_recovery_timeout,
         )
         self.exporters = ExporterSettings(
             redis=RedisExporterSettings(enabled=self.redis_enabled, url=self.redis_url),
@@ -1359,22 +1342,6 @@ class AIMonitorSettings(BaseSettings):
             return {str(item).strip().lower() for item in v if str(item).strip()}
         raise ValueError("sensitive_keys must be a string, list, tuple, or set")
     
-    @field_validator("inner_telemetry", mode="before")
-    @classmethod
-    def validate_inner_telemetry(cls, v: Optional[bool]) -> Optional[bool]:
-        if v is None:
-            return False
-        if isinstance(v, bool):
-            return v
-        if isinstance(v, str):
-            normalized = v.strip().lower()
-            if normalized in {"true", "1", "yes", "on"}:
-                return True
-            if normalized in {"false", "0", "no", "off"}:
-                return False
-            raise ValueError("inner_telemetry must be a boolean value or one of: true, false, 1, 0, yes, no, on, off")
-        raise ValueError("inner_telemetry must be a boolean or boolean-like string")
-
     @field_validator("healthcheck_enabled", mode="before")
     @classmethod
     def validate_healthcheck_enabled(cls, v: Optional[bool]) -> Optional[bool]:

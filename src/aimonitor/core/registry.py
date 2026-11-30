@@ -18,7 +18,6 @@ import time
 from datetime import datetime, timezone
 
 from aimonitor.utils.logger import logger
-from aimonitor.telemetry.api import telemetry_producer
 
 class ExporterRegistry:
     _instance = None
@@ -129,7 +128,6 @@ class ExporterRegistry:
 
         if previous_status != self._health.status:
             self._log_sdk_health_transition(previous_status, self._health.status)
-            self._publish_sdk_health_transition(previous_status, self._health.status)
 
     def _log_sdk_health_transition(
         self,
@@ -140,19 +138,6 @@ class ExporterRegistry:
             "SDK health transitioned from %s to %s",
             previous.value.upper(),
             current.value.upper(),
-        )
-
-    def _publish_sdk_health_transition(
-        self,
-        previous: SDKHealthStatus,
-        current: SDKHealthStatus,
-    ) -> None:
-        telemetry_producer.record_event(
-            "sdk.health.transition",
-            {
-                "previous_status": previous.value,
-                "status": current.value,
-            },
         )
 
     def _update_exporter_health(
@@ -192,11 +177,6 @@ class ExporterRegistry:
             current.status.value.upper(),
         )
         return True
-
-    async def _publish_health_transition(self, snapshot: HealthCheckSnapshot) -> None:
-        if not telemetry_producer.enabled:
-            return
-        await telemetry_producer.record_exporter_healthcheck(snapshot)
 
     async def _run_healthcheck(self, exporter: BaseExporter) -> HealthCheckSnapshot:
         started_at = datetime.now(timezone.utc)
@@ -239,9 +219,7 @@ class ExporterRegistry:
         snapshot_key = self._snapshot_key(exporter)
         previous = self._health.exporters.get(snapshot_key)
         self._update_exporter_health(exporter, health_snapshot)
-        # Only publish real status changes; repeated checks with the same status are not transitions.
-        if self._log_health_transition(exporter, previous, health_snapshot):
-            await self._publish_health_transition(health_snapshot)
+        self._log_health_transition(exporter, previous, health_snapshot)
         return health_snapshot
         
         
@@ -262,8 +240,7 @@ class ExporterRegistry:
         )
         previous = self._health.exporters.get(self._snapshot_key(exporter))
         self._update_exporter_health(exporter, pre_health_recovery_snapshot)
-        if self._log_health_transition(exporter, previous, pre_health_recovery_snapshot):
-            await self._publish_health_transition(pre_health_recovery_snapshot)
+        self._log_health_transition(exporter, previous, pre_health_recovery_snapshot)
         post_health_recovery_snapshot = None
         healthcheck_completed = False
         try:
@@ -331,19 +308,17 @@ class ExporterRegistry:
             if post_health_recovery_snapshot is not None:
                 if not healthcheck_completed:
                     self._update_exporter_health(exporter, post_health_recovery_snapshot)
-                if telemetry_producer.enabled:
-                    await telemetry_producer.record_exporter_healthcheck(post_health_recovery_snapshot)
 
         return status == HealthStatus.HEALTHY
 
     def _start_healthcheck_worker(self):
         settings = get_settings()
-        if not settings.telemetry.healthcheck_enabled:
+        if not settings.health.healthcheck_enabled:
             self._healthcheck_enabled = False
             return
 
         self._healthcheck_enabled = True
-        self._healthcheck_interval = settings.telemetry.healthcheck_interval
+        self._healthcheck_interval = settings.health.healthcheck_interval
 
         try:
             loop = asyncio.get_running_loop()
