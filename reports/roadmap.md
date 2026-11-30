@@ -734,3 +734,13 @@ These decisions should be recorded in tests and documentation before adding more
 13. Add registry runtime metrics and snapshot staleness.
 14. Run sustained-load and failure-recovery tests.
 15. Update release documentation and package metadata.
+
+## Progress
+
+- 29/11/2026 `P1-exporters-enhanced` was merged into `develop`. It aimed to fully integrate Phase 1, Phase 2 and Phase 3 all together since they are tightly related.
+  1. Improved all exporters such as Promemtheus, Kafka, OpenTelemetry by hardening healthchecks, registry locks and a bigger battery of unitary and, more importantly, integration tests
+  2. Authentication was added to the previous exporters by creating secret management in .yaml/.json config file through environment variables
+  3. Improved configuration customization (Phase 2), still some effort needed on better managing the configuration fields as stated on the roadmap
+  4. Improved the Kafka exporter (Phase 1)
+  5. The contracts for all exporters were set and documented (Phase 3), including the base contract of `BaseExporter`. `export` method was ditched en substitued by `export_batch`, while keeping the same name. To give an easier access to custom exporters, a `ProtocolExporter` was created.
+
