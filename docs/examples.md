@@ -199,7 +199,7 @@ from aimonitor.exporters.kafka import KafkaExporter
 from aimonitor.core.registry import registry
 
 exporter = KafkaExporter(
-    topic="aimonitor-events",
+    topic="aimonitor-mcptools",
     kafka_configs={
         "bootstrap.servers": "localhost:9092",
         "group.id": "aimonitor-group"

@@ -29,7 +29,7 @@ class ObservabilityAPI:
         Default method to emit a custom event created by the user. Needs to inherit from BaseSignal and have a SignalType defined.
         """
 
-        if not settings.tracking.track_events:
+        if not settings.tracking.track_mcptools:
             logger.error(
                 """Events are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
@@ -51,7 +51,7 @@ class ObservabilityAPI:
         version: str = "",
         trace_id: str | None = None,
     ) -> MCPEvent | None:
-        if not settings.tracking.track_events:
+        if not settings.tracking.track_mcptools:
             logger.error(
                 """Events are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
@@ -66,7 +66,7 @@ class ObservabilityAPI:
             delta=delta,
             timestamp=timestamp or datetime.now(timezone.utc),
             metadata=metadata or {},
-            event_type=SignalType.EVENT,
+            event_type=SignalType.MCPTOOL,
             version=version,
             trace_id=trace_id or str(uuid4()),
         )
@@ -144,7 +144,7 @@ class ObservabilityAPI:
     ) -> AsyncGenerator[SpanEvent | None, None]:
         """Asynchronous context manager for creating a span event."""
 
-        if not settings.tracking.track_events:
+        if not settings.tracking.track_mcptools:
             logger.error(
                 """Spans are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
@@ -186,7 +186,7 @@ class ObservabilityAPI:
         capture_exceptions: bool = False,
     ) -> Generator[SpanEvent | None]:
         """Synchronous context manager for creating a span event."""
-        if not settings.track_events:
+        if not settings.track_mcptools:
             logger.error(
                 """Spans are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
@@ -270,6 +270,12 @@ class ObservabilityAPI:
             current_span.status = Status.ERROR
             current_span.error = msg
         return event
+
+    # LLM comsuption
+
+    @asynccontextmanager
+    async def record_llm_call() -> Generator:
+        pass
 
 
 monitor = ObservabilityAPI()

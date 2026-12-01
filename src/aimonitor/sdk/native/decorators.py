@@ -95,7 +95,7 @@ def monitor_tool(
                     error_message = result.get("error", "")
 
                 try:
-                    if settings.tracking.enabled and settings.tracking.track_events:
+                    if settings.tracking.enabled and settings.tracking.track_mcptools:
                         logger.info(f"Emiting tool execution event for {func.__name__}")
                         await monitor.emit_tool_execution_event(
                             tool_name=func.__name__,
@@ -243,7 +243,7 @@ def track_tool_call_event(func: Callable) -> Callable:
                 status = "error"
                 error_message = result.get("error", "")
             try:
-                if settings.tracking.enabled and settings.tracking.track_events:
+                if settings.tracking.enabled and settings.tracking.track_mcptools:
                     await monitor.emit_tool_execution_event(
                         tool_name=func.__name__,
                         args=safe_args,

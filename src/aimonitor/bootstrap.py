@@ -48,7 +48,7 @@ async def initialize_monitor(config_path: str | Path | None = None) -> AIMonitor
                 batch_size=settings.exporters.kafka.producer.batch_size or 10,
                 buffer_timeout=settings.exporters.kafka.buffer_timeout if settings.exporters.kafka.buffer_timeout is not None else 1.0,
                 topics={
-                    SignalType.EVENT: kafka_topics.get("event") or "",
+                    SignalType.MCPTOOL: kafka_topics.get("tool") or "",
                     SignalType.METRIC: kafka_topics.get("metric") or "",
                     SignalType.LOG: kafka_topics.get("log") or "",
                     SignalType.SPAN: kafka_topics.get("span") or "",

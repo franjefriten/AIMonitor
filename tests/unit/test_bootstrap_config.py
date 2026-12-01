@@ -29,7 +29,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_events: true
+  track_mcptools: true
   track_logs: true
 exporters:
   prometheus:
@@ -58,6 +58,8 @@ exporters:
     settings.reset()
     await settings.load_from_yaml(config_path)
 
+    assert settings.track_mcptools is True
+    assert settings.tracking.track_mcptools is True
     assert settings.prometheus_enabled is True
     assert settings.prometheus_url is not None
     assert str(settings.prometheus_url).startswith("http://localhost:9000")
@@ -222,7 +224,7 @@ exporters:
     max_in_flight_requests_per_connection: 3
     buffer_timeout: 2.5
     topics:
-      event: "aimonitor.events"
+      event: "aimonitor.mcptools"
       metric: "aimonitor.metrics"
       log: "aimonitor.logs"
       span: "aimonitor.spans"
@@ -249,7 +251,7 @@ exporters:
     assert settings.exporters.kafka.group_id == "aimonitor-test-group"
     assert settings.exporters.kafka.max_in_flight_requests_per_connection == 3
     assert settings.exporters.kafka.buffer_timeout == 2.5
-    assert settings.exporters.kafka.topics.event == "aimonitor.events"
+    assert settings.exporters.kafka.topics.event == "aimonitor.mcptools"
     assert settings.exporters.kafka.topics.metric == "aimonitor.metrics"
     assert settings.exporters.kafka.topics.log == "aimonitor.logs"
     assert settings.exporters.kafka.topics.span == "aimonitor.spans"

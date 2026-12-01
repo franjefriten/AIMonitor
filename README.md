@@ -70,7 +70,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_events: true
+  track_mcptools: true
   track_logs: true
 health:
   healthcheck_enabled: true

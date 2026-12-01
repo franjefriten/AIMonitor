@@ -28,7 +28,7 @@ All settings accept the `AIMONITOR_` prefix. Common examples:
 ```bash
 AIMONITOR_ENV=ENV
 AIMONITOR_TRACK_METRICS=true
-AIMONITOR_TRACK_EVENTS=true
+AIMONITOR_TRACK_MCP_TOOLS=true
 AIMONITOR_TRACK_LOGS=true
 AIMONITOR_HEALTHCHECK_ENABLED=true
 AIMONITOR_HEALTHCHECK_INTERVAL=60
@@ -85,7 +85,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_events: true
+  track_mcp_tools: true
   track_logs: true
 
 health:
@@ -155,7 +155,7 @@ await settings.load_from_yaml("config.yaml")
   "tracking": {
     "enabled": true,
     "track_metrics": true,
-    "track_events": true,
+    "track_mcp_tools": true,
     "track_logs": true
   },
   "health": {
@@ -204,7 +204,7 @@ The most relevant defaults are:
 | `app`                      | `logger_level`         | `INFO`                                                     |
 | `tracking`                 | `enabled`              | `true`                                                     |
 | `tracking`                 | `track_metrics`        | `true`                                                     |
-| `tracking`                 | `track_events`         | `true`                                                     |
+| `tracking`                 | `track_mcp_tools`         | `true`                                                     |
 | `tracking`                 | `track_logs`           | `true`                                                     |
 | `health`                   | `healthcheck_enabled`  | `true`                                                     |
 | `health`                   | `healthcheck_interval` | `60` seconds                                               |

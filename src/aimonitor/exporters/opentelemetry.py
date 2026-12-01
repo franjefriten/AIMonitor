@@ -47,7 +47,7 @@ class OpenTelemetryExporter(BaseExporter):
     """Convert AIMonitor signals to OpenTelemetry and export them over OTLP/HTTP."""
 
     SUPPORTED_SIGNALS = {
-        SignalType.EVENT,
+        SignalType.MCPTOOL,
         SignalType.SPAN,
         SignalType.METRIC,
         SignalType.LOG,

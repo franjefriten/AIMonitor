@@ -32,7 +32,7 @@ _ENV_CODE_ALIASES = frozenset({"env", "envCode", "env-code", "env_code", "enviro
 _LOGGER_LEVEL_ALIASES = frozenset({"log", "logger", "log-level", "log_level", "logLevel"})
 _RETRIES_POLICY_ALIASES = frozenset({"retries_policy", "retries-policy", "retriesPolicy", "retries"})
 _TRACK_METRICS_ALIASES = frozenset({"metrics", "track_metrics", "trackMetrics", "track-metrics"})
-_TRACK_EVENTS_ALIASES = frozenset({"events", "track_events", "trackEvents", "track-events"})
+_TRACK_MCPTOOLS_ALIASES = frozenset({"mcptools", "track_mcptools", "trackMcpTools", "track-mcptools"})
 _TRACK_LOGS_ALIASES = frozenset({"logs", "track_logs", "trackLogs", "track-logs"})
 _SENSITIVE_KEYS_ALIASES = frozenset({"sensitive_keys", "sensitive-keys", "sensitiveKeys"})
 _FILE_EXPORTER_LOGS_ALIASES = frozenset({"file_path", "file-path", "filePath", "log_path", "log-path", "logPath"})
@@ -218,7 +218,7 @@ class AppSettings(BaseModel):
 class TrackingSettings(BaseModel):
     enabled: bool = Field(default=True, description="Whether general tracking is enabled")
     track_metrics: bool = Field(default=True, description="Whether metrics are tracked")
-    track_events: bool = Field(default=True, description="Whether events are tracked")
+    track_mcptools: bool = Field(default=True, description="Whether MCP tool events are tracked")
     track_logs: bool = Field(default=True, description="Whether logs are tracked")
 
 
@@ -577,10 +577,10 @@ class AIMonitorSettings(BaseSettings):
         description="Whether to track metrics",
         validation_alias=AliasChoices(*_TRACK_METRICS_ALIASES)
     )
-    track_events: bool = Field(
+    track_mcptools: bool = Field(
         default=True,
-        description="Whether to track events",
-        validation_alias=AliasChoices(*_TRACK_EVENTS_ALIASES)
+        description="Whether MCP tool events are tracked",
+        validation_alias=AliasChoices(*_TRACK_MCPTOOLS_ALIASES)
     )
     track_logs: bool = Field(
         default=True,
@@ -686,14 +686,14 @@ class AIMonitorSettings(BaseSettings):
             tracking_data: dict = data.get("tracking", {})
             enabled = tracking_data.get("enabled", None)
             track_metrics = next(iter(tracking_data.get(metrics_label) for metrics_label in _TRACK_METRICS_ALIASES if metrics_label in tracking_data), None)
-            track_events = next(iter(tracking_data.get(events_label) for events_label in _TRACK_EVENTS_ALIASES if events_label in tracking_data), None)
+            track_mcptools = next(iter(tracking_data.get(events_label) for events_label in _TRACK_MCPTOOLS_ALIASES if events_label in tracking_data), None)
             track_logs = next(iter(tracking_data.get(logs_label) for logs_label in _TRACK_LOGS_ALIASES if logs_label in tracking_data), None)
             if enabled is not None:
                 flattened_data["enabled"] = enabled
             if track_metrics is not None:
                 flattened_data["track_metrics"] = track_metrics
-            if track_events is not None:
-                flattened_data["track_events"] = track_events
+            if track_mcptools is not None:
+                flattened_data["track_mcptools"] = track_mcptools
             if track_logs is not None:
                 flattened_data["track_logs"] = track_logs
 
@@ -922,14 +922,14 @@ class AIMonitorSettings(BaseSettings):
             tracking_data: dict = data.get("tracking", {})
             enabled = tracking_data.get("enabled", None)
             track_metrics = next(iter(tracking_data.get(metrics_label) for metrics_label in _TRACK_METRICS_ALIASES if metrics_label in tracking_data), None)
-            track_events = next(iter(tracking_data.get(events_label) for events_label in _TRACK_EVENTS_ALIASES if events_label in tracking_data), None)
+            track_mcptools = next(iter(tracking_data.get(events_label) for events_label in _TRACK_MCPTOOLS_ALIASES if events_label in tracking_data), None)
             track_logs = next(iter(tracking_data.get(logs_label) for logs_label in _TRACK_LOGS_ALIASES if logs_label in tracking_data), None)
             if enabled is not None:
                 flattened_data["enabled"] = enabled
             if track_metrics is not None:
                 flattened_data["track_metrics"] = track_metrics
-            if track_events is not None:
-                flattened_data["track_events"] = track_events
+            if track_mcptools is not None:
+                flattened_data["track_mcptools"] = track_mcptools
             if track_logs is not None:
                 flattened_data["track_logs"] = track_logs
 
@@ -1175,7 +1175,7 @@ class AIMonitorSettings(BaseSettings):
         self.tracking = TrackingSettings(
             enabled=self.enabled,
             track_metrics=self.track_metrics,
-            track_events=self.track_events,
+            track_mcptools=self.track_mcptools,
             track_logs=self.track_logs,
         )
         self.health = HealthSettings(

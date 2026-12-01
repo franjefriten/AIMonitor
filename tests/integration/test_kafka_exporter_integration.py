@@ -185,7 +185,7 @@ def _restart_kafka_container() -> None:
         subprocess.run(["bash", str(script)], check=True, cwd=str(repo_root), timeout=180)
 
 
-_TEST_TOPIC = "aimonitor-events-{0}".format(uuid4())
+_TEST_TOPIC = "aimonitor-mcptools-{0}".format(uuid4())
 _SASL_KAFKA_PORT = 9094
 _SASL_KAFKA_USERNAME = "aimonitor"
 _SASL_KAFKA_PASSWORD = "integration-test-secret"
@@ -211,7 +211,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_events: true
+  track_mcptools: true
   track_logs: true
 exporters:
   prometheus:
@@ -246,7 +246,7 @@ exporters:
     kafka_exporter = KafkaExporter(
         kafka_configs=isolated_settings.get_kafka_config(),
         topics={
-            SignalType.EVENT: _TEST_TOPIC,
+            SignalType.MCPTOOL: _TEST_TOPIC,
         }
     )
     registry.register(kafka_exporter)
@@ -315,7 +315,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_events: true
+  track_mcptools: true
   track_logs: true
 exporters:
   prometheus:
@@ -349,7 +349,7 @@ exporters:
     kafka_exporter = KafkaExporter(
         kafka_configs=isolated_settings.get_kafka_config(),
         topics={
-            SignalType.EVENT: _TEST_TOPIC,
+            SignalType.MCPTOOL: _TEST_TOPIC,
         }
     )
     try:
@@ -374,7 +374,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_events: true
+  track_mcptools: true
   track_logs: true
 exporters:
   prometheus:
@@ -406,7 +406,7 @@ exporters:
     registry = ExporterRegistry(batch_size=3)
     kafka_exporter = KafkaExporter(
         kafka_configs=isolated_settings.get_kafka_config(),
-        topics={SignalType.EVENT: topic_name},
+        topics={SignalType.MCPTOOL: topic_name},
     )
     registry.register(kafka_exporter)
 
@@ -471,7 +471,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_events: true
+  track_mcptools: true
   track_logs: true
 exporters:
   prometheus:
@@ -486,7 +486,7 @@ exporters:
     security_protocol: "PLAINTEXT"
     auto_offset_reset: "earliest"
     topics:
-      event: "aimonitor-events"
+      event: "aimonitor-mcptools"
       metric: "aimonitor-metrics"
       log: "aimonitor-logs"
       span: "aimonitor-spans"
@@ -506,7 +506,7 @@ exporters:
     kafka_exporter = KafkaExporter(
         kafka_configs=isolated_settings.get_kafka_config(),
         topics={
-            SignalType.EVENT: _TEST_TOPIC,
+            SignalType.MCPTOOL: _TEST_TOPIC,
         }
     )
     registry.register(kafka_exporter)
@@ -551,7 +551,7 @@ async def test_kafka_exporter_authenticates_with_sasl_plaintext(kafka_sasl_conta
 
     exporter = KafkaExporter(
         kafka_configs=kafka_configs,
-        topics={SignalType.EVENT: _TEST_TOPIC},
+        topics={SignalType.MCPTOOL: _TEST_TOPIC},
     )
     try:
         assert await exporter.healthcheck() is True

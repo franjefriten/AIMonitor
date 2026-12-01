@@ -136,7 +136,7 @@ exporter = KafkaExporter(
     batch_size=2048,
     buffer_timeout=1.0,
     topics={
-        SignalType.EVENT: "aimonitor.events",
+        SignalType.MCPTOOL: "aimonitor.mcp_tools",
         SignalType.METRIC: "aimonitor.metrics",
         SignalType.SPAN: "aimonitor.spans",
         SignalType.LOG: "aimonitor.logs",
@@ -157,7 +157,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_events: true
+  track_mcptools: true
   track_logs: true
 
 health:
@@ -169,7 +169,7 @@ exporters:
     enabled: true
     bootstrap_servers: "localhost:9092"
     topics:
-      event: "aimonitor.events"
+      event: "aimonitor.mcp_tools"
       metric: "aimonitor.metrics"
       span: "aimonitor.spans"
       log: "aimonitor.logs"

@@ -9,6 +9,8 @@ from datetime import datetime
 
 settings = get_settings()
 
+## ENUMS
+
 class Status(str, Enum):
     """
     Status enum for tool success
@@ -59,7 +61,7 @@ class SignalType(str, Enum):
     - span: a tracing span signal.
     - inner: an internal SDK signal related to the health of the SDK, not meant for user consumption.
     """
-    EVENT = "event"
+    MCPTOOL = "mcp_tool"
     LOG = "log"
     METRIC = "metric"
     SPAN = "span"
@@ -117,7 +119,7 @@ class BaseSignal(BaseModel):
     @classmethod
     def _ensure_id_with_signal_prefix(cls, data):
         if isinstance(data, dict) and not data.get("id"):
-            event_type = data.get("event_type", SignalType.EVENT)
+            event_type = data.get("event_type", SignalType.MCPTOOL)
             data["id"] = f"{event_type.value}-{uuid4()}"
         return data
 
@@ -149,11 +151,13 @@ _MAP_SQLITE_TYPING = {
     dict: "BLOB"
 }
 
+# MCP Tools
+
 class MCPEvent(BaseSignal):
     """
     Basic MCPEvent class that all events inherit from.
     """
-    event_type: SignalType = Field(default=SignalType.EVENT, description="The kind of signal being emitted.")
+    event_type: SignalType = Field(default=SignalType.MCPTOOL, description="The kind of signal being emitted.")
     tool_name: str = Field(default="", description="The name of the tool that generated the event.")
     args: dict = Field(default_factory=dict, description="The arguments passed to the tool that generated the event.")
     delta: float = Field(default=0.0, description="The execution time of the event.")
@@ -161,7 +165,7 @@ class MCPEvent(BaseSignal):
     error: str = Field(default="", description="The error message of the event if any.")
     result: Any = Field(default=None, description="The result of the event.")
     trace_id: str = Field(default_factory=lambda: str(uuid4()), description="The trace identifier shared with nested spans.")
-    event_type: SignalType = Field(default=SignalType.EVENT, description="The kind of signal being emitted.")
+    event_type: SignalType = Field(default=SignalType.MCPTOOL, description="The kind of signal being emitted.")
 
 
 class LogEvent(BaseSignal):
@@ -202,6 +206,7 @@ class SpanEvent(BaseSignal):
         self.status = Status.ERROR
         self.error = msg
 
+# Health
 
 class InnerEvent(BaseSignal):
     """

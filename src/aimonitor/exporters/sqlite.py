@@ -8,14 +8,14 @@ from datetime import datetime
 from enum import Enum
 
 SIGNAL_TABLE_SUFFIX = {
-    SignalType.EVENT: "event",
+    SignalType.MCPTOOL: "mcp_tool",
     SignalType.LOG: "log",
     SignalType.METRIC: "metric",
     SignalType.SPAN: "span",
 }
 
 SIGNAL_MODEL_MAP = {
-    SignalType.EVENT: MCPEvent,
+    SignalType.MCPTOOL: MCPEvent,
     SignalType.LOG: LogEvent,
     SignalType.METRIC: MetricEvent,
     SignalType.SPAN: SpanEvent
@@ -23,7 +23,7 @@ SIGNAL_MODEL_MAP = {
 
 class SQLiteExporter(BaseDatabaseExporter):
 
-    SUPPORTED_SIGNALS = {SignalType.EVENT, SignalType.LOG, SignalType.METRIC, SignalType.SPAN}
+    SUPPORTED_SIGNALS = {SignalType.MCPTOOL, SignalType.LOG, SignalType.METRIC, SignalType.SPAN}
 
     def __init__(self, dsn: str, table_name: str = "aimonitor"):
         super().__init__(dsn=dsn)

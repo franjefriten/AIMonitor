@@ -448,7 +448,7 @@ exporters:
       username: "$secrets.KAFKA_USERNAME"
       password: "$secrets.KAFKA_PASSWORD"
     topics:
-      event: "aimonitor.events"
+      event: "aimonitor.mcp_tools"
       metric: "aimonitor.metrics"
       span: "aimonitor.spans"
       log: "aimonitor.logs"
@@ -649,7 +649,7 @@ from aimonitor.exporters.base import BaseExporter
 
 
 class AuditExporter(BaseExporter):
-    SUPPORTED_SIGNALS = {SignalType.EVENT, SignalType.LOG}
+    SUPPORTED_SIGNALS = {SignalType.MCPTOOL, SignalType.LOG}
 
     def __init__(self):
         self.connected = False

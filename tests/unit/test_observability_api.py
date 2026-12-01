@@ -39,9 +39,9 @@ async def test_observability_api_emits_event_log_and_metric_signals():
 
     assert len(captured) == 3
     event_types = {signal.event_type for signal in captured}
-    assert event_types == {SignalType.EVENT, SignalType.LOG, SignalType.METRIC}
+    assert event_types == {SignalType.MCPTOOL, SignalType.LOG, SignalType.METRIC}
 
-    event_signal = next(signal for signal in captured if signal.event_type == SignalType.EVENT)
+    event_signal = next(signal for signal in captured if signal.event_type == SignalType.MCPTOOL)
     assert event_signal.tool_name == "sample_tool"
     assert event_signal.result == {"ok": True}
 

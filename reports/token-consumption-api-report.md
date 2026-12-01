@@ -117,7 +117,7 @@ This method is useful when the caller already has provider usage data or does
 not use a context manager. It must create the event, apply configured tracking
 rules, and dispatch it through `registry.dispatch(...)`.
 
-If `tracking.track_events` is disabled, the method must not dispatch an event.
+If `tracking.track_mcptools` is disabled, the method must not dispatch an event.
 It should return `None`, consistently with the existing public event methods.
 
 ### Asynchronous context manager
