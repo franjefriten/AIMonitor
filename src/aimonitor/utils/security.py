@@ -15,7 +15,7 @@ def redact_sensitive_data(data: dict) -> dict:
         
     redacted = data.copy()
     for key, value in redacted.items():
-        if key.lower() in settings.sensitive_keys:
+        if key.lower() in settings.security.sensitive_keys:
             redacted[key] = "********"
         elif isinstance(value, dict):
             # Llamada recursiva por si hay diccionarios anidados
