@@ -157,7 +157,7 @@ Customize sensitive keys:
 from aimonitor.configs.config import get_settings
 
 settings = get_settings()
-settings.sensitive_keys.add("custom_secret")
+settings.security.sensitive_keys.add("custom_secret")
 ```
 
 ## Internal SDK telemetry
