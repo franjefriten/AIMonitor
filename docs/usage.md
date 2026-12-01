@@ -27,7 +27,7 @@ from aimonitor.bootstrap import initialize_monitor
 
 async def main():
     settings = await initialize_monitor("config.yaml")
-    print(settings.exporters.kafka.enabled, settings.exporters.prometheus.enabled)
+    print(settings.kafka_enabled, settings.prometheus_enabled)
 ```
 
 This loads YAML/JSON config and registers only enabled exporters.
@@ -39,19 +39,19 @@ AIMonitor supports environment variables, `.env` files, and runtime YAML/JSON fi
 ### Environment variables
 
 ```bash
-AIMONITOR__APP__ENV_CODE=DEV
-AIMONITOR__TRACKING__TRACK_METRICS=true
-AIMONITOR__TRACKING__TRACK_EVENTS=true
-AIMONITOR__TRACKING__TRACK_LOGS=true
-AIMONITOR__TELEMETRY__INNER_TELEMETRY=false
-AIMONITOR__TELEMETRY__HEALTHCHECK_ENABLED=true
-AIMONITOR__TELEMETRY__HEALTHCHECK_INTERVAL=60
-AIMONITOR__EXPORTERS__PROMETHEUS__URL=http://localhost:9000
-AIMONITOR__EXPORTERS__SQLITE__URI=./aimonitor.sqlite
-AIMONITOR__EXPORTERS__FILE__PATH=./logs
-AIMONITOR__EXPORTERS__OTEL__ENABLED=true
-AIMONITOR__EXPORTERS__OTEL__SERVICE_NAME=my-service
-AIMONITOR__EXPORTERS__OTEL__SPAN_PREFIX=mcp.tool
+AIMONITOR_ENV=ENV
+AIMONITOR_TRACK_METRICS=true
+AIMONITOR_TRACK_EVENTS=true
+AIMONITOR_TRACK_LOGS=true
+AIMONITOR_INNER_TELEMETRY=false
+AIMONITOR_HEALTHCHECK_ENABLED=true
+AIMONITOR_HEALTHCHECK_INTERVAL=60
+AIMONITOR_PROMETHEUS_URL=http://localhost:9000
+AIMONITOR_SQLITE_URI=./aimonitor.sqlite
+AIMONITOR_FILE_EXPORTER_LOGS=./logs
+AIMONITOR_OTEL_MCP_EXPORTER_ENABLED=true
+AIMONITOR_OTEL_MCP_SERVICE_NAME=my-service
+AIMONITOR_OTEL_MCP_SPAN_PREFIX=mcp.tool
 ```
 
 ## Basic usage
@@ -215,7 +215,7 @@ Sensitive values are automatically redacted:
 Custom additions:
 
 ```bash
-AIMONITOR__SECURITY__SENSITIVE_KEYS=password,token,my_custom_field
+AIMONITOR_SENSITIVE_KEYS=password,token,my_custom_field
 ```
 
 ## Error handling

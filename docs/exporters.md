@@ -372,7 +372,7 @@ exporters:
     bearer_token: "$secrets.PROMETHEUS_SCRAPE_TOKEN"
 ```
 
-When `bearer_token` is configured, `/metrics` requires an `Authorization: Bearer <token>` header and returns `401 Unauthorized` otherwise. The token can be supplied through the YAML secret reference or `AIMONITOR__EXPORTERS__PROMETHEUS__BEARER_TOKEN`. Without a token, the endpoint remains unauthenticated for backwards compatibility.
+When `bearer_token` is configured, `/metrics` requires an `Authorization: Bearer <token>` header and returns `401 Unauthorized` otherwise. The token can be supplied through the YAML secret reference or `AIMONITOR_PROMETHEUS_BEARER_TOKEN`. Without a token, the endpoint remains unauthenticated for backwards compatibility.
 
 Configure Prometheus to send the same token when scraping:
 
@@ -549,7 +549,7 @@ exporters:
 ```
 
 `headers` is passed to the OTLP/HTTP trace, metric, and log exporters. Use it for Bearer tokens or backend-specific API-key headers. Header values are stored as `SecretStr` in settings; YAML secret references are resolved from the process environment. Avoid sending credentials over plain HTTP outside a trusted local network; use HTTPS for remote collectors.
-Alternatively, set `AIMONITOR__EXPORTERS__OTEL__HEADERS` to a JSON object in the process environment.
+Alternatively, set `AIMONITOR_OTEL_HEADERS` to a JSON object in the process environment.
 
 Install the optional dependency:
 

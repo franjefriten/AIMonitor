@@ -48,11 +48,11 @@ class ExporterRegistry:
         self.batch_size = batch_size
         self.flush_delta = flush_delta
         settings = get_settings()
-        self._healthcheck_enabled = settings.telemetry.healthcheck_enabled
-        self._healthcheck_interval = settings.telemetry.healthcheck_interval
-        self._healthcheck_timeout = settings.telemetry.healthcheck_timeout
-        self._healthcheck_retry_policy = settings.telemetry.healthcheck_retry_policy
-        self._healthcheck_recovery_timeout = settings.telemetry.healthcheck_recovery_timeout
+        self._healthcheck_enabled = settings.healthcheck_enabled
+        self._healthcheck_interval = settings.healthcheck_interval
+        self._healthcheck_timeout = settings.healthcheck_timeout
+        self._healthcheck_retry_policy = settings.healthcheck_retry_policy
+        self._healthcheck_recovery_timeout = settings.healthcheck_recovery_timeout
         self._health = SDKHealthCheckSnapshot(
             status=SDKHealthStatus.STARTING,
             summary={
