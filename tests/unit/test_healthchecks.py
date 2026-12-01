@@ -217,7 +217,7 @@ async def test_healthcheck_failure_populates_snapshot(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_inner_telemetry_disabled_keeps_health_snapshot_without_sending_to_otel(monkeypatch):
+async def test_internal_telemetry_disabled_keeps_health_snapshot_without_sending_to_otel(monkeypatch):
     captured = []
 
     class CustomExporter(BaseExporter):

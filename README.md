@@ -72,8 +72,7 @@ tracking:
   track_metrics: true
   track_events: true
   track_logs: true
-telemetry:
-  inner_telemetry: false
+health:
   healthcheck_enabled: true
   healthcheck_interval: 60
 exporters:

@@ -48,11 +48,19 @@ class ExporterRegistry:
         self.batch_size = batch_size
         self.flush_delta = flush_delta
         settings = get_settings()
+<<<<<<< Updated upstream
         self._healthcheck_enabled = settings.telemetry.healthcheck_enabled
         self._healthcheck_interval = settings.telemetry.healthcheck_interval
         self._healthcheck_timeout = settings.telemetry.healthcheck_timeout
         self._healthcheck_retry_policy = settings.telemetry.healthcheck_retry_policy
         self._healthcheck_recovery_timeout = settings.telemetry.healthcheck_recovery_timeout
+=======
+        self._healthcheck_enabled = settings.health.healthcheck_enabled
+        self._healthcheck_interval = settings.health.healthcheck_interval
+        self._healthcheck_timeout = settings.health.healthcheck_timeout
+        self._healthcheck_retry_policy = settings.health.healthcheck_retry_policy
+        self._healthcheck_recovery_timeout = settings.health.healthcheck_recovery_timeout
+>>>>>>> Stashed changes
         self._health = SDKHealthCheckSnapshot(
             status=SDKHealthStatus.STARTING,
             summary={
@@ -338,12 +346,12 @@ class ExporterRegistry:
 
     def _start_healthcheck_worker(self):
         settings = get_settings()
-        if not settings.telemetry.healthcheck_enabled:
+        if not settings.health.healthcheck_enabled:
             self._healthcheck_enabled = False
             return
 
         self._healthcheck_enabled = True
-        self._healthcheck_interval = settings.telemetry.healthcheck_interval
+        self._healthcheck_interval = settings.health.healthcheck_interval
 
         try:
             loop = asyncio.get_running_loop()

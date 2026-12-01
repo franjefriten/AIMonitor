@@ -270,8 +270,8 @@ The Kafka exporter should use the exception model as follows:
    Kafka exception as `__cause__`.
 7. Do not publish a healthcheck event to a reserved Kafka topic.
 8. Use metadata or an equivalent broker connectivity probe for healthchecks.
-9. Use internal telemetry for healthcheck observations, through the existing
-   `inner_telemetry` path.
+9. Keep internal telemetry for healthcheck observations explicitly configured
+   through `configure_internal_telemetry()`, not through settings.
 
 A successful delivery future means Kafka acknowledged the record according to
 the producer acknowledgement configuration. It does not mean that a consumer

@@ -39,6 +39,7 @@ AIMonitor supports environment variables, `.env` files, and runtime YAML/JSON fi
 ### Environment variables
 
 ```bash
+<<<<<<< Updated upstream
 AIMONITOR__APP__ENV_CODE=DEV
 AIMONITOR__TRACKING__TRACK_METRICS=true
 AIMONITOR__TRACKING__TRACK_EVENTS=true
@@ -52,6 +53,20 @@ AIMONITOR__EXPORTERS__FILE__PATH=./logs
 AIMONITOR__EXPORTERS__OTEL__ENABLED=true
 AIMONITOR__EXPORTERS__OTEL__SERVICE_NAME=my-service
 AIMONITOR__EXPORTERS__OTEL__SPAN_PREFIX=mcp.tool
+=======
+AIMONITOR_ENV=ENV
+AIMONITOR_TRACK_METRICS=true
+AIMONITOR_TRACK_EVENTS=true
+AIMONITOR_TRACK_LOGS=true
+AIMONITOR_HEALTHCHECK_ENABLED=true
+AIMONITOR_HEALTHCHECK_INTERVAL=60
+AIMONITOR_PROMETHEUS_URL=http://localhost:9000
+AIMONITOR_SQLITE_URI=./aimonitor.sqlite
+AIMONITOR_FILE_EXPORTER_LOGS=./logs
+AIMONITOR_OTEL_MCP_EXPORTER_ENABLED=true
+AIMONITOR_OTEL_MCP_SERVICE_NAME=my-service
+AIMONITOR_OTEL_MCP_SPAN_PREFIX=mcp.tool
+>>>>>>> Stashed changes
 ```
 
 ## Basic usage
@@ -158,8 +173,7 @@ tracking:
   track_events: true
   track_logs: true
 
-telemetry:
-  inner_telemetry: false
+health:
   healthcheck_enabled: true
   healthcheck_interval: 60
 

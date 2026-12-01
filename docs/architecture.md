@@ -84,7 +84,11 @@ AIMonitor separates two observability flows:
    - lives in `telemetry/api.py`
    - `TelemetryProducer` records internal events, exporter healthchecks, and metrics
    - `TelemetryConsumer` reads local telemetry availability and registry-owned SDK readiness
+<<<<<<< Updated upstream
    - can be enabled by `AIMONITOR__TELEMETRY__INNER_TELEMETRY`
+=======
+   - can be configured explicitly with `configure_internal_telemetry()`
+>>>>>>> Stashed changes
 
 2. MCP event export
    - uses the exporter registry

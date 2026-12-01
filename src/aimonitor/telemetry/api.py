@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional, Dict, Any
 from aimonitor.utils.logger import logger
-from aimonitor.configs.config import get_settings
 from aimonitor.core.event import HealthCheckSnapshot as HealthCheckEvent
 
 
@@ -21,8 +20,7 @@ class TelemetryProducer:
         enabled: Optional[bool] = None,
         service_name: str = "aimonitor-sdk",
     ):
-        settings = get_settings()
-        self.enabled = settings.telemetry.inner_telemetry if enabled is None else enabled
+        self.enabled = bool(enabled)
         self.service_name = service_name
         self.tracer = None
         self.meter = None
@@ -34,17 +32,14 @@ class TelemetryProducer:
     def configure(self, enabled: Optional[bool] = None, service_name: Optional[str] = None) -> None:
         """
         Configures telemetry at runtime.
-        - enabled=None: read value from AIMonitor settings.
+        - enabled=None: disable internal telemetry.
         - enabled=False: force no-op mode.
         - enabled=True: initialize OpenTelemetry if available.
         """
-        settings = get_settings()
-        desired_enabled = settings.telemetry.inner_telemetry if enabled is None else enabled
-
         if service_name:
             self.service_name = service_name
 
-        self.enabled = bool(desired_enabled)
+        self.enabled = bool(enabled)
         self.tracer = None
         self.meter = None
         self._counters = {}
@@ -201,7 +196,7 @@ def configure_internal_telemetry(enabled: Optional[bool] = None, service_name: O
     Examples:
       - configure_internal_telemetry(enabled=False)
       - configure_internal_telemetry(enabled=True, service_name="my-service")
-      - configure_internal_telemetry()  # uses AIMonitor settings
+      - configure_internal_telemetry()  # disables internal telemetry
     """
     telemetry_producer.configure(enabled=enabled, service_name=service_name)
     return telemetry_producer

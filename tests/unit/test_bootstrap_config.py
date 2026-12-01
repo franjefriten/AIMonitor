@@ -174,17 +174,17 @@ exporters:
 @pytest.mark.asyncio
 async def test_shutdown_monitor_resets_settings_before_telemetry(monkeypatch):
     settings = get_settings()
-    settings.telemetry.inner_telemetry = True
+    settings.app.logger_level = "DEBUG"
     observed_settings = []
 
     def observe_reset():
-        observed_settings.append(settings.telemetry.inner_telemetry)
+        observed_settings.append(settings.app.logger_level)
 
     monkeypatch.setattr(telemetry_producer, "reset", observe_reset)
 
     await shutdown_monitor()
 
-    assert observed_settings == [False]
+    assert observed_settings == ["INFO"]
 
 
 @pytest.mark.asyncio
@@ -461,13 +461,14 @@ exporters:
   prometheus:
     enabled: true
     url: "http://loaded-host:9000"
-telemetry:
+health:
   healthcheck_interval: 15
 """.strip()
     )
 
     settings = AIMonitorSettings()
     await settings.load_from_yaml(config_path)
+<<<<<<< Updated upstream
     assert settings.exporters.prometheus.enabled is True
     assert settings.telemetry.healthcheck_interval == 15
 
@@ -476,26 +477,46 @@ telemetry:
     assert settings.exporters.prometheus.enabled is False
     assert settings.exporters.prometheus.url is None
     assert settings.telemetry.healthcheck_interval == 60
+=======
+    assert settings.prometheus_enabled is True
+    assert settings.health.healthcheck_interval == 15
+
+    settings.reset()
+
+    assert settings.prometheus_enabled is False
+    assert settings.prometheus_url is None
+    assert settings.health.healthcheck_interval == 60
+>>>>>>> Stashed changes
 
 
 @pytest.mark.asyncio
-async def test_initialize_monitor_reads_internal_telemetry_healthcheck_settings(tmp_path):
-    config_path = tmp_path / "telemetry_aimonitor.yaml"
+async def test_initialize_monitor_reads_healthcheck_settings(tmp_path):
+    config_path = tmp_path / "health_aimonitor.yaml"
     config_path.write_text(
         """
-telemetry:
-  inner_telemetry: true
+health:
   healthcheck_enabled: true
   healthcheck_interval: 15
+  healthcheck_timeout: 5
+  healthcheck_retry_policy: 4
+  healthcheck_recovery_timeout: 8
 """.strip()
     )
 
     settings = AIMonitorSettings()
     await settings.load_from_yaml(config_path)
 
+<<<<<<< Updated upstream
     assert settings.telemetry.inner_telemetry is True
     assert settings.telemetry.healthcheck_enabled is True
     assert settings.telemetry.healthcheck_interval == 15
+=======
+    assert settings.health.healthcheck_enabled is True
+    assert settings.health.healthcheck_interval == 15
+    assert settings.health.healthcheck_timeout == 5
+    assert settings.health.healthcheck_retry_policy == 4
+    assert settings.health.healthcheck_recovery_timeout == 8
+>>>>>>> Stashed changes
 
     await registry.shutdown()
 
@@ -507,8 +528,7 @@ async def test_nested_config_sections_are_available_for_runtime_and_compatibilit
         """
 app:
   env: STG
-telemetry:
-  inner_telemetry: true
+health:
   healthcheck_enabled: true
   healthcheck_interval: 25
 exporters:
@@ -526,9 +546,8 @@ exporters:
     await settings.load_from_yaml(config_path)
 
     assert settings.app.env_code == "STG"
-    assert settings.telemetry.inner_telemetry is True
-    assert settings.telemetry.healthcheck_enabled is True
-    assert settings.telemetry.healthcheck_interval == 25
+    assert settings.health.healthcheck_enabled is True
+    assert settings.health.healthcheck_interval == 25
     assert settings.exporters.kafka.enabled is True
     assert settings.exporters.kafka.bootstrap_servers == "localhost:9092"
     assert settings.exporters.kafka.producer.max_workers == 7

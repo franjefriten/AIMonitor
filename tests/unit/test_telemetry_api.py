@@ -79,6 +79,14 @@ def test_configure_internal_telemetry_disabled_forces_noop():
     assert manager.meter is None
 
 
+def test_configure_internal_telemetry_defaults_to_disabled():
+    manager = configure_internal_telemetry()
+
+    assert manager.enabled is False
+    assert manager.tracer is None
+    assert manager.meter is None
+
+
 def test_configure_internal_telemetry_enabled_without_opentelemetry_is_noop():
     real_import = __import__
 
