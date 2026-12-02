@@ -198,7 +198,7 @@ class ObservabilityAPI:
         capture_exceptions: bool = False,
     ) -> Generator[SpanEvent | None]:
         """Synchronous context manager for creating a span event."""
-        if not settings.tracking.track_events:
+        if not settings.tracking.track_mcptools:
             logger.error(
                 """Spans are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""

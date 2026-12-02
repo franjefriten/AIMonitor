@@ -38,7 +38,12 @@ _SECRET_REFERENCE_PATTERN = re.compile(r"\$secrets\.([A-Za-z_][A-Za-z0-9_]*)")
 _ENV_CODE_ALIASES = ("env", "envCode", "env-code", "env_code", "environment")
 _LOGGER_LEVEL_ALIASES = ("log", "logger", "log-level", "log_level", "logLevel")
 _TRACK_METRICS_ALIASES = ("metrics", "track_metrics", "trackMetrics", "track-metrics")
-_TRACK_EVENTS_ALIASES = ("events", "track_events", "trackEvents", "track-events")
+_TRACK_MCPTOOLS_ALIASES = (
+    "mcptools",
+    "track_mcptools",
+    "trackMcpTools",
+    "track-mcptools",
+)
 _TRACK_LOGS_ALIASES = ("logs", "track_logs", "trackLogs", "track-logs")
 _HEALTHCHECK_ENABLED_ALIASES = (
     "healthcheck_enabled",
@@ -248,10 +253,10 @@ class TrackingSettings(ConfigModel):
         validation_alias=AliasChoices(*_TRACK_METRICS_ALIASES),
         description="Whether metrics are tracked",
     )
-    track_events: bool = Field(
+    track_mcptools: bool = Field(
         default=True,
-        validation_alias=AliasChoices(*_TRACK_EVENTS_ALIASES),
-        description="Whether events are tracked",
+        validation_alias=AliasChoices(*_TRACK_MCPTOOLS_ALIASES),
+        description="Whether MCP tool events are tracked",
     )
     track_logs: bool = Field(
         default=True,

@@ -31,7 +31,7 @@ defaults.
 ```bash
 AIMONITOR__APP__ENV_CODE=DEV
 AIMONITOR__TRACKING__TRACK_METRICS=true
-AIMONITOR__TRACKING__TRACK_EVENTS=true
+AIMONITOR__TRACKING__TRACK_MCPTOOLS=true
 AIMONITOR__TRACKING__TRACK_LOGS=true
 AIMONITOR__HEALTH__HEALTHCHECK_ENABLED=true
 AIMONITOR__HEALTH__HEALTHCHECK_INTERVAL=60
@@ -92,7 +92,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_mcp_tools: true
+  track_mcptools: true
   track_logs: true
 
 health:
@@ -162,7 +162,7 @@ await settings.load_from_yaml("config.yaml")
   "tracking": {
     "enabled": true,
     "track_metrics": true,
-    "track_mcp_tools": true,
+    "track_mcptools": true,
     "track_logs": true
   },
   "health": {
@@ -211,7 +211,7 @@ The most relevant defaults are:
 | `app`                      | `logger_level`         | `INFO`                                                     |
 | `tracking`                 | `enabled`              | `true`                                                     |
 | `tracking`                 | `track_metrics`        | `true`                                                     |
-| `tracking`                 | `track_mcp_tools`         | `true`                                                     |
+| `tracking`                 | `track_mcptools`          | `true`                                                     |
 | `tracking`                 | `track_logs`           | `true`                                                     |
 | `health`                   | `healthcheck_enabled`  | `true`                                                     |
 | `health`                   | `healthcheck_interval` | `60` seconds                                               |
