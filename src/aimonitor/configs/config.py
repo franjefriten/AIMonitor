@@ -139,7 +139,7 @@ def _resolve_secret_references(value: Any) -> Any:
     if value.count(_SECRET_REFERENCE_PREFIX) != len(references):
         raise EnvSecretNotFoundError(
             "Invalid secret reference; expected '$secrets.ENV_VAR_NAME'."
-        ) 
+        )
 
     def replace_reference(match: re.Match[str]) -> str:
         env_name = match.group(1)
@@ -230,6 +230,22 @@ class HealthSettings(BaseModel):
     healthcheck_recovery_timeout: float = Field(default=10, ge=1, description="Timeout in seconds for exporter recovery attempts")
 
 
+class SecuritySettings(BaseModel):
+    sensitive_keys: set[str] = Field(
+        default_factory=lambda: {
+            "password",
+            "token",
+            "api_key",
+            "secret",
+            "apikey",
+            "access_token",
+            "client_secret",
+            "private_key",
+            "credentials",
+        }
+    )
+
+
 class KafkaProducerSettings(BaseModel):
     acks: Optional[str] = Field(default=None)
     linger_ms: Optional[int] = Field(default=None)
@@ -304,6 +320,7 @@ class OpenTelemetryExporterSettings(BaseModel):
 
 
 class ExporterSettings(BaseModel):
+    retries_policy: int = Field(default=3, ge=0)
     redis: RedisExporterSettings = Field(default_factory=RedisExporterSettings)
     mongodb: RedisExporterSettings = Field(default_factory=RedisExporterSettings)
     postgres: RedisExporterSettings = Field(default_factory=RedisExporterSettings)
@@ -331,6 +348,7 @@ class AIMonitorSettings(BaseSettings):
     app: AppSettings = Field(default_factory=AppSettings)
     tracking: TrackingSettings = Field(default_factory=TrackingSettings)
     health: HealthSettings = Field(default_factory=HealthSettings)
+    security: SecuritySettings = Field(default_factory=SecuritySettings)
     exporters: ExporterSettings = Field(default_factory=ExporterSettings)
 
     sensitive_keys: set[str] = Field(
@@ -718,6 +736,9 @@ class AIMonitorSettings(BaseSettings):
 
             # exporters
             exporters_data: dict = data.get("exporters", {})
+            retries_policy = exporters_data.get("retries_policy")
+            if retries_policy is not None:
+                flattened_data["retries_policy"] = retries_policy
 
             # mongodb
             mongodb: dict = exporters_data.get("mongodb", {})
@@ -954,6 +975,9 @@ class AIMonitorSettings(BaseSettings):
 
             # exporters
             exporters_data: dict = data.get("exporters", {})
+            retries_policy = exporters_data.get("retries_policy")
+            if retries_policy is not None:
+                flattened_data["retries_policy"] = retries_policy
 
             # mongodb
             mongodb: dict = exporters_data.get("mongodb", {})
@@ -1185,7 +1209,9 @@ class AIMonitorSettings(BaseSettings):
             healthcheck_retry_policy=self.healthcheck_retry_policy,
             healthcheck_recovery_timeout=self.healthcheck_recovery_timeout,
         )
+        self.security = SecuritySettings(sensitive_keys=self.sensitive_keys)
         self.exporters = ExporterSettings(
+            retries_policy=self.retries_policy if self.retries_policy is not None else 0,
             redis=RedisExporterSettings(enabled=self.redis_enabled, url=self.redis_url),
             mongodb=RedisExporterSettings(enabled=self.mongodb_enabled, url=self.mongodb_url),
             postgres=RedisExporterSettings(enabled=self.postgres_enabled, url=self.postgres_url),

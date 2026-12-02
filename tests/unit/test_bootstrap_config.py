@@ -486,6 +486,41 @@ health:
 
 
 @pytest.mark.asyncio
+async def test_exporter_retry_policy_is_nested_and_environment_takes_precedence(
+    tmp_path, monkeypatch
+):
+    config_path = tmp_path / "retry_policy.yaml"
+    config_path.write_text(
+        """
+exporters:
+  retries_policy: 5
+""".strip()
+    )
+
+    settings = AIMonitorSettings()
+    await settings.load_from_yaml(config_path)
+    assert settings.exporters.retries_policy == 5
+
+    json_config_path = tmp_path / "retry_policy.json"
+    json_config_path.write_text(json.dumps({"exporters": {"retries_policy": 5}}))
+    settings.reset()
+    await settings.load_from_json(json_config_path)
+    assert settings.exporters.retries_policy == 5
+
+    monkeypatch.setenv("AIMONITOR_RETRIES_POLICY", "7")
+    settings.reset()
+    await settings.load_from_yaml(config_path)
+
+    assert settings.exporters.retries_policy == 7
+
+
+def test_security_settings_are_available_through_nested_section():
+    settings = AIMonitorSettings(sensitive_keys={"api_key", "private_key"})
+
+    assert settings.security.sensitive_keys == {"api_key", "private_key"}
+
+
+@pytest.mark.asyncio
 async def test_nested_config_sections_are_available_for_runtime(tmp_path):
     config_path = tmp_path / "nested_aimonitor.yaml"
     config_path.write_text(

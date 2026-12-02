@@ -164,7 +164,7 @@ def with_retry(func: Callable[P, R]) -> Callable[P, R]:
 def with_retry(func: Optional[Callable[P, R]] = None) -> Callable[..., object]:
     def decorator(fn: Callable[P, R]) -> Callable[P, R]:
         retried = retry(
-            stop=stop_after_attempt(settings.retries_policy if settings.retries_policy is not None else 1),
+            stop=stop_after_attempt(settings.exporters.retries_policy),
             retry=retry_if_exception_type((ConnectionError, TimeoutError)),
             wait=wait_exponential(),
             reraise=True,

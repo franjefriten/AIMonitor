@@ -27,7 +27,7 @@ from aimonitor.bootstrap import initialize_monitor
 
 async def main():
     settings = await initialize_monitor("config.yaml")
-    print(settings.kafka_enabled, settings.prometheus_enabled)
+    print(settings.exporters.kafka.enabled, settings.exporters.prometheus.enabled)
 ```
 
 This loads YAML/JSON config and registers only enabled exporters.
@@ -216,7 +216,7 @@ Sensitive values are automatically redacted:
 Custom additions:
 
 ```bash
-AIMONITOR_SENSITIVE_KEYS=password,token,my_custom_field
+AIMONITOR__SECURITY__SENSITIVE_KEYS=password,token,my_custom_field
 ```
 
 ## Error handling
