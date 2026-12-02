@@ -58,13 +58,13 @@ exporters:
     settings.reset()
     await settings.load_from_yaml(config_path)
 
-    assert settings.prometheus_enabled is True
-    assert settings.prometheus_url is not None
-    assert str(settings.prometheus_url).startswith("http://localhost:9000")
-    assert settings.file_enabled is True
-    assert settings.file_exporter_logs == Path("./tmp_runtime_logs")
-    assert settings.otel_mcp_exporter_enabled is True
-    assert settings.otel_mcp_service_name == "aimonitor-test"
+    assert settings.exporters.prometheus.enabled is True
+    assert settings.exporters.prometheus.url is not None
+    assert str(settings.exporters.prometheus.url).startswith("http://localhost:9000")
+    assert settings.exporters.file.enabled is True
+    assert settings.exporters.file.path == Path("./tmp_runtime_logs")
+    assert settings.exporters.otel.enabled is True
+    assert settings.exporters.otel.service_name == "aimonitor-test"
     assert settings.exporters.otel.endpoint == "https://otel.example:4318/base"
     assert settings.exporters.otel.signals.traces is True
     assert settings.exporters.otel.signals.metrics is True
@@ -115,8 +115,8 @@ exporters:
     monkeypatch.setattr("aimonitor.bootstrap.PrometheusExporter", PrometheusStub)
     monkeypatch.setattr("aimonitor.bootstrap.OpenTelemetryExporter", OpenTelemetryStub)
     initialized = await initialize_monitor(config_path)
-    assert initialized.prometheus_enabled is True
-    assert initialized.file_enabled is True
+    assert initialized.exporters.prometheus.enabled is True
+    assert initialized.exporters.file.enabled is True
     prometheus_exporter = next(
         exporter
         for exporter in registry.exporters
@@ -164,20 +164,20 @@ exporters:
 
     settings = AIMonitorSettings()
     await settings.load_from_yaml(first_config_path)
-    assert str(settings.prometheus_url).startswith("http://first-host:9000")
+    assert str(settings.exporters.prometheus.url).startswith("http://first-host:9000")
 
     await settings.load_from_yaml(second_config_path)
-    assert str(settings.prometheus_url).startswith("http://second-host:9000")
+    assert str(settings.exporters.prometheus.url).startswith("http://second-host:9000")
 
 
 @pytest.mark.asyncio
 async def test_shutdown_monitor_resets_settings():
     settings = get_settings()
-    settings.healthcheck_enabled = False
+    settings.health.healthcheck_enabled = False
 
     await shutdown_monitor()
 
-    assert settings.healthcheck_enabled is True
+    assert settings.health.healthcheck_enabled is True
 
 
 @pytest.mark.asyncio
@@ -297,8 +297,14 @@ exporters:
     settings = AIMonitorSettings()
     await settings.load_from_yaml(config_path)
 
-    assert settings.kafka_sasl_username.get_secret_value() == "service-aimonitor-user"
-    assert settings.kafka_sasl_password.get_secret_value() == "test-password"
+    assert (
+        settings.exporters.kafka.sasl_username.get_secret_value()
+        == "service-aimonitor-user"
+    )
+    assert (
+        settings.exporters.kafka.sasl_password.get_secret_value()
+        == "test-password"
+    )
 
 
 @pytest.mark.asyncio
@@ -452,14 +458,14 @@ health:
 
     settings = AIMonitorSettings()
     await settings.load_from_yaml(config_path)
-    assert settings.prometheus_enabled is True
-    assert settings.healthcheck_interval == 15
+    assert settings.exporters.prometheus.enabled is True
+    assert settings.health.healthcheck_interval == 15
 
     settings.reset()
 
-    assert settings.prometheus_enabled is False
-    assert settings.prometheus_url is None
-    assert settings.healthcheck_interval == 60
+    assert settings.exporters.prometheus.enabled is False
+    assert settings.exporters.prometheus.url is None
+    assert settings.health.healthcheck_interval == 60
 
 
 @pytest.mark.asyncio
@@ -476,8 +482,8 @@ health:
     settings = AIMonitorSettings()
     await settings.load_from_yaml(config_path)
 
-    assert settings.healthcheck_enabled is True
-    assert settings.healthcheck_interval == 15
+    assert settings.health.healthcheck_enabled is True
+    assert settings.health.healthcheck_interval == 15
     assert settings.health.healthcheck_interval == 15
 
     await registry.shutdown()
@@ -505,7 +511,7 @@ exporters:
     await settings.load_from_json(json_config_path)
     assert settings.exporters.retries_policy == 5
 
-    monkeypatch.setenv("AIMONITOR_RETRIES_POLICY", "7")
+    monkeypatch.setenv("AIMONITOR__EXPORTERS__RETRIES_POLICY", "7")
     settings.reset()
     await settings.load_from_yaml(config_path)
 
@@ -513,7 +519,9 @@ exporters:
 
 
 def test_security_settings_are_available_through_nested_section():
-    settings = AIMonitorSettings(sensitive_keys={"api_key", "private_key"})
+    settings = AIMonitorSettings(
+        security={"sensitive_keys": {"api_key", "private_key"}}
+    )
 
     assert settings.security.sensitive_keys == {"api_key", "private_key"}
 
@@ -555,8 +563,10 @@ exporters:
 
 @pytest.mark.asyncio
 async def test_environment_variables_take_priority_over_yaml_values(tmp_path, monkeypatch):
-    monkeypatch.setenv("AIMONITOR_PROMETHEUS_ENABLED", "true")
-    monkeypatch.setenv("AIMONITOR_PROMETHEUS_URL", "http://env-host:9000")
+    monkeypatch.setenv("AIMONITOR__EXPORTERS__PROMETHEUS__ENABLED", "true")
+    monkeypatch.setenv(
+        "AIMONITOR__EXPORTERS__PROMETHEUS__URL", "http://env-host:9000"
+    )
 
     config_path = tmp_path / "env_precedence.yaml"
     config_path.write_text(
@@ -571,9 +581,50 @@ exporters:
     settings = AIMonitorSettings()
     await settings.load_from_yaml(config_path)
 
-    assert settings.prometheus_enabled is True
-    assert str(settings.prometheus_url).startswith("http://env-host:9000")
+    assert settings.exporters.prometheus.enabled is True
+    assert str(settings.exporters.prometheus.url).startswith("http://env-host:9000")
+
+    json_config_path = tmp_path / "env_precedence.json"
+    json_config_path.write_text(
+        json.dumps(
+            {
+                "exporters": {
+                    "prometheus": {
+                        "enabled": False,
+                        "url": "http://json-host:9000",
+                    }
+                }
+            }
+        )
+    )
+    settings.reset()
+    await settings.load_from_json(json_config_path)
+
     assert settings.exporters.prometheus.enabled is True
     assert str(settings.exporters.prometheus.url).startswith("http://env-host:9000")
 
     await registry.shutdown()
+
+
+def test_nested_environment_variables_populate_settings(monkeypatch):
+    monkeypatch.setenv("AIMONITOR__APP__ENV_CODE", "stg")
+    monkeypatch.setenv("AIMONITOR__TRACKING__TRACK_EVENTS", "false")
+    monkeypatch.setenv("AIMONITOR__HEALTH__HEALTHCHECK_INTERVAL", "25")
+    monkeypatch.setenv(
+        "AIMONITOR__SECURITY__SENSITIVE_KEYS", "Password, custom_token"
+    )
+
+    settings = AIMonitorSettings()
+
+    assert settings.app.env_code == "STG"
+    assert settings.tracking.track_events is False
+    assert settings.health.healthcheck_interval == 25
+    assert settings.security.sensitive_keys == {"password", "custom_token"}
+    assert set(AIMonitorSettings.model_fields) == {
+        "app",
+        "tracking",
+        "health",
+        "security",
+        "exporters",
+    }
+    assert not hasattr(settings, "telemetry")
