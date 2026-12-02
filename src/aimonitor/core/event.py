@@ -24,6 +24,7 @@ class Status(str, Enum):
     ERROR = "error"
     FAILURE = "failure"
     WARNING = "warning"
+    UNKNOWN = "unknown"
 
 
 class LogStatus(str, Enum):
@@ -66,7 +67,11 @@ class SignalType(str, Enum):
     METRIC = "metric"
     SPAN = "span"
     _INNER = "inner"  # Internal SDK signal, not meant for user consumption
+    LLM_CALL = "llm_call"
+    LLM_STREAMING_CALL = "llm_streaming_call"
 
+
+# Health
 
 class HealthStatus(str, Enum):
     """
@@ -105,6 +110,21 @@ class SDKHealthStatus(str, Enum):
     DOWN = "down"
     EMPTY = "empty"
 
+# LLM
+
+class Provider(str, Enum):
+    """
+    Providers for LLM.
+    - openai
+    - anthropic
+    """
+    OPENAI = "openai"
+    ANTHROPIC = "anthropic"
+    UNKNOWN = "unknown"
+
+## EVENTS
+
+# Base signal
 
 class BaseSignal(BaseModel):
     id: str = Field(default="", description="Unique identifier for the signal, prefixed by the signal kind for easier routing and tracing.")
@@ -161,7 +181,7 @@ class MCPEvent(BaseSignal):
     tool_name: str = Field(default="", description="The name of the tool that generated the event.")
     args: dict = Field(default_factory=dict, description="The arguments passed to the tool that generated the event.")
     delta: float = Field(default=0.0, description="The execution time of the event.")
-    status: Status = Field(default=Status.SUCCESS, description="The status of the event.")
+    status: Status = Field(default=Status.UNKNOWN, description="The status of the event.")
     error: str = Field(default="", description="The error message of the event if any.")
     result: Any = Field(default=None, description="The result of the event.")
     trace_id: str = Field(default_factory=lambda: str(uuid4()), description="The trace identifier shared with nested spans.")
@@ -194,7 +214,7 @@ class SpanEvent(BaseSignal):
     trace_id: str = Field(default_factory=lambda: str(uuid4()), description="The ID of the trace that this span belongs to, base parent of a tool call trace. Used for distributed tracing.")
     span_id: str = Field(default="", description="The ID of the span. Used for distributed tracing. Different from inherited id of the BaseSignal, which is unique for each signal. This is used to identify the individual span in a distributed tracing system by context manager.")
     operation_name: str = Field(default="", description="Name of the operation being traced.")
-    status: Status = Field(default=Status.SUCCESS, description="The status of the span.")
+    status: Status = Field(default=Status.UNKNOWN, description="The status of the span.")
     error: str = Field(default="", description="Error message in a tool executed found within a span if any.")
     delta: float = Field(default=0.0, description="The execution time of the span.")
 
@@ -234,3 +254,30 @@ class SDKHealthCheckSnapshot(InnerEvent):
     checked_at: datetime | None = Field(default=None, description="The timestamp when the SDK health was last checked.")
     summary: dict[str, int] = Field(default_factory=dict, description="A summary of the SDK health status.")
     exporters: dict[str, HealthCheckSnapshot] = Field(default_factory=dict, description="The health status of individual exporters.")
+
+
+# LLM Consumptiom
+
+class LLMEvent(BaseSignal):
+    event_type: SignalType = Field(default=SignalType.LLM_CALL)
+    provider: Provider = Field(default=Provider.UNKNOWN, description="Provider name, such as `openai` or `anthropic`")
+    model: str = Field(default="", description="Model identifier reported or selcted by the caller")
+    input_tokens: int = Field(default=0, description="Number of input or prompt token")
+    output_tokens: int = Field(default=0, description="Number of output or completion tokens")
+    total_tokens: int = Field(default=0, description="Total tokens consumed by the call")
+    status: Status = Field(default=Status.UNKNOWN, description="Call result: `success`, `error`, `failure`, `warning`")
+    operation: str = Field(default="", description="Logical operation, such as `chat_completion`, `response` or `embedding`")
+    latency_seconds: float = Field(default=0.0, description="End-to-end call duration in seconds")
+
+
+class LLMStreamingEvent(BaseSignal):
+    event_type: SignalType = Field(default=SignalType.LLM_CALL)
+    provider: Provider = Field(default=Provider.UNKNOWN, description="Provider name, such as `openai` or `anthropic`")
+    model: str = Field(default="", description="Model identifier reported or selcted by the caller")
+    input_tokens: int = Field(default=0, description="Number of input or prompt token")
+    output_tokens: int = Field(default=0, description="Number of output or completion tokens")
+    total_tokens: int = Field(default=0, description="Total tokens consumed by the call")
+    status: Status = Field(default=Status.UNKNOWN, description="Call result: `success`, `error`, `failure`, `warning`")
+    operation: str = Field(default="", description="Logical operation, such as `chat_completion`, `response` or `embedding`")
+    latency_seconds: float = Field(default=0.0, description="End-to-end call duration in seconds")
+    trace_id: str = Field(default="", description="id that identifies chunks of the same call")

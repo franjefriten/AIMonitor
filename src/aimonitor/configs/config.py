@@ -116,7 +116,6 @@ _OTEL_SPAN_PREFIX_ALIASES = (
     "spanPrefix",
 )
 
-
 def _resolve_secret_references(value: Any) -> Any:
     if isinstance(value, dict):
         return {key: _resolve_secret_references(item) for key, item in value.items()}

@@ -16,12 +16,20 @@ the SDK to wrap or replace a provider client.
 
 ## Signal model
 
-A new `LLMEvent` signal will represent one completed or failed LLM call.
+A new `LLMEvent` signal will represent one completed or failed non-streaming LLM
+call. A separate `LLMStreamingEvent` signal will represent one completed or
+failed streaming call and inherit the common usage fields from `LLMEvent`.
 
-It will inherit from `BaseSignal` and use the new `SignalType.LLM_CALL` value.
-Streaming calls use `SignalType.LLM_STREAMING_CALL`. Its identifier will follow
-the existing signal convention and be generated as `llm_call-<uuid>` or
+`LLMEvent` will inherit from `BaseSignal` and use `SignalType.LLM_CALL`.
+`LLMStreamingEvent` will inherit from `LLMEvent` and use
+`SignalType.LLM_STREAMING_CALL`. Their identifiers will follow the existing
+signal convention and be generated as `llm_call-<uuid>` and
 `llm_streaming_call-<uuid>`, respectively.
+
+The streaming subclass distinguishes streaming calls at the model and signal
+levels while sharing the same normalized usage contract. It does not require
+provider-specific fields in the common model; provider-only data remains in
+`metadata`.
 
 ### Required fields
 
@@ -35,7 +43,6 @@ the existing signal convention and be generated as `llm_call-<uuid>` or
 | `status` | `Status` | Call result: `success`, `error`, `failure`, or `warning`. |
 | `operation` | `str` | Logical operation, such as `chat_completion`, `response`, or `embedding`. |
 | `latency_seconds` | `float` | End-to-end call duration in seconds. |
-| `trace_id` | `str` | Identifier shared with spans and other signals belonging to the same call trace. |
 
 The inherited fields provide `timestamp`, `metadata`, `environment`, `hostname`,
 `version`, and `id`.
@@ -136,17 +143,17 @@ async with monitor.allm_call(
 
 `allm_call` must:
 
-- Create or reuse a trace for the current context.
-- Generate a `trace_id` for the call.
 - Measure execution time.
 - Mark the event as `success` when the body exits normally.
 - Mark the event as `failure` when an exception escapes.
 - Dispatch the event on exit unless event tracking is disabled.
-- Restore the active trace context after exit.
 - Re-raise exceptions unless `capture_exceptions=True`.
 
 The context object must expose `record_usage(...)` for provider response data
 and `set_status(...)` or `register_error(...)` for application-level outcomes.
+The event's own `id` is the call identifier and can be used as `llm_call_id` by
+related `ToolEvent` instances. A non-streaming `LLMEvent` does not have a
+`trace_id`.
 Provider parsing belongs in the context object or an optional adapter, not in
 the registry or exporter implementations.
 
@@ -170,7 +177,7 @@ validation logic to avoid behavioral differences.
 
 ## Streaming calls
 
-A streaming call must produce one usage event for the complete call, when final
+A streaming call must produce one `LLMStreamingEvent` for the complete call, when final
 usage information is available. This keeps the event model consistent and avoids
 one signal per transport chunk.
 
@@ -186,25 +193,26 @@ async with monitor.allm_stream(
 
 `allm_stream` must:
 
-- Use the same `trace_id` for the whole streaming call.
+- Generate one `trace_id` for the streaming call and store it on its
+  `LLMStreamingEvent`.
 - Track duration from context entry to context exit.
 - Accept chunks incrementally without dispatching a partial usage event for each
   chunk.
 - Merge usage fields when the provider exposes usage only on the final chunk or
   response.
 - Count streamed chunks for diagnostic purposes if needed.
-- Dispatch one final `LLMEvent` with `SignalType.LLM_STREAMING_CALL` when the
-  stream exits successfully or
+- Dispatch one final `LLMStreamingEvent` when the stream exits successfully or
   unsuccessfully.
 - Preserve partial usage if a stream fails after usage information is available.
 
-`LLM_STREAMING_CALL` is a signal type, not a separate event model. Streaming
-calls use the `LLMEvent` model with the streaming signal type and may include
-`streaming=True` in metadata.
+`LLMStreamingEvent` inherits the common fields and validation rules of
+`LLMEvent`; it exists as a distinct event model so exporters and consumers can
+identify streaming calls without inferring the mode from metadata. It adds the
+`trace_id` field; this field belongs only to `LLMStreamingEvent`, not `LLMEvent`.
 
 Streaming execution should not derive `trace_id` from a chunk payload or encode
-provider objects. AIMonitor must generate the identifier when the context starts
-and attach it to every signal associated with that call.
+provider objects. AIMonitor must generate the identifier when the streaming
+context starts. Non-streaming LLM calls do not create or require a `trace_id`.
 
 ## Provider adapters
 
@@ -261,7 +269,8 @@ normalized provider meaning.
 1. The context or direct API method creates and validates the event.
 2. The event is passed to `registry.dispatch(...)` or `registry.sync_dispatch(...)`.
 3. Registered exporters receive the event in the normal batch.
-4. Each exporter decides whether it supports `SignalType.LLM_CALL` or `SignalType.LLM_STREAMING_CALL`.
+4. Each exporter decides whether it supports `SignalType.LLM_CALL` and
+   `SignalType.LLM_STREAMING_CALL`.
 5. Exporters that do not support the signal must ignore it according to existing
    exporter filtering behavior.
 
@@ -286,7 +295,8 @@ is exporter-specific and may be added incrementally.
 
 The initial implementation should be limited to:
 
-1. Add `LLMEvent`, `SignalType.LLM_CALL`, and `SignalType.LLM_STREAMING_CALL`.
+1. Add `LLMEvent`, `LLMStreamingEvent`, `SignalType.LLM_CALL`, and
+   `SignalType.LLM_STREAMING_CALL`.
 2. Add direct `record_llm_call(...)` support.
 3. Add asynchronous `allm_call(...)` and synchronous `llm_call(...)` contexts.
 4. Add the provider-adapter protocol and basic response normalization.

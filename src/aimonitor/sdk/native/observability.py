@@ -6,7 +6,19 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 from uuid import uuid4
 
-from aimonitor.core.event import MCPEvent, SignalType, LogEvent, MetricEvent, Status, LogStatus, BaseSignal, MetricType, SpanEvent
+from aimonitor.core.event import ( 
+    MCPEvent, 
+    SignalType, 
+    LogEvent, 
+    MetricEvent, 
+    Status, 
+    LogStatus, 
+    BaseSignal, 
+    MetricType, 
+    SpanEvent,
+    LLMEvent,
+    Provider
+)
 from aimonitor.core.trace import Trace
 from aimonitor.core.registry import registry
 from aimonitor.utils.logger import logger
@@ -274,8 +286,20 @@ class ObservabilityAPI:
     # LLM comsuption
 
     @asynccontextmanager
-    async def record_llm_call() -> Generator:
-        pass
+    async def allm_call(
+        self,
+        provider: str,
+        model: str,
+        operation: str,
+    ) -> AsyncGenerator[AsyncGenerator[LLMEvent | None]]:
+        # Identify provider and mecanism
+
+        async def record_usage(*args, **kwargs):
+            logger.info(f"recording call to provider: {provider}, model: {model}, operation: {operation}")
+            
+
+
+        
 
 
 monitor = ObservabilityAPI()
