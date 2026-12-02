@@ -23,31 +23,37 @@ The `initialize_monitor()` function:
 
 ## Environment variables
 
-All settings accept the `AIMONITOR_` prefix. Common examples:
+Nested settings use the `AIMONITOR__` prefix. Double underscores separate
+model levels; single underscores remain part of a field name. Environment
+variables take precedence over YAML/JSON values, which take precedence over
+defaults.
 
 ```bash
-AIMONITOR_ENV=ENV
-AIMONITOR_TRACK_METRICS=true
-AIMONITOR_TRACK_EVENTS=true
-AIMONITOR_TRACK_LOGS=true
-AIMONITOR_HEALTHCHECK_ENABLED=true
-AIMONITOR_HEALTHCHECK_INTERVAL=60
-AIMONITOR_HEALTHCHECK_TIMEOUT=10
-AIMONITOR_HEALTHCHECK_RETRY_POLICY=3
-AIMONITOR_HEALTHCHECK_RECOVERY_TIMEOUT=10
-AIMONITOR_PROMETHEUS_URL=http://localhost:9000
-AIMONITOR_SQLITE_URI=./aimonitor.sqlite
-AIMONITOR_FILE_PATH=./logs
-AIMONITOR_MAX_MB_PER_FILE=10.0
-AIMONITOR_RETRIES_POLICY=3
-AIMONITOR_OTEL_MCP_EXPORTER_ENABLED=true
-AIMONITOR_OTEL_MCP_SERVICE_NAME=my-service
-AIMONITOR_OTEL_MCP_SPAN_PREFIX=mcp.tool
-AIMONITOR_OTEL_ENDPOINT=http://localhost:4318
-AIMONITOR_OTEL_TRACES_ENABLED=true
-AIMONITOR_OTEL_METRICS_ENABLED=false
-AIMONITOR_OTEL_LOGS_ENABLED=false
-AIMONITOR_OTEL_METRICS_EXPORT_INTERVAL_MS=60000
+AIMONITOR__APP__ENV_CODE=DEV
+AIMONITOR__TRACKING__TRACK_METRICS=true
+AIMONITOR__TRACKING__TRACK_EVENTS=true
+AIMONITOR__TRACKING__TRACK_LOGS=true
+AIMONITOR__HEALTH__HEALTHCHECK_ENABLED=true
+AIMONITOR__HEALTH__HEALTHCHECK_INTERVAL=60
+AIMONITOR__HEALTH__HEALTHCHECK_TIMEOUT=10
+AIMONITOR__HEALTH__HEALTHCHECK_RETRY_POLICY=3
+AIMONITOR__HEALTH__HEALTHCHECK_RECOVERY_TIMEOUT=10
+AIMONITOR__SECURITY__SENSITIVE_KEYS=password,token,api_key
+AIMONITOR__EXPORTERS__RETRIES_POLICY=3
+AIMONITOR__EXPORTERS__PROMETHEUS__ENABLED=true
+AIMONITOR__EXPORTERS__PROMETHEUS__URL=http://localhost:9000
+AIMONITOR__EXPORTERS__PROMETHEUS__BEARER_TOKEN=...
+AIMONITOR__EXPORTERS__SQLITE__URI=./aimonitor.sqlite
+AIMONITOR__EXPORTERS__FILE__PATH=./logs
+AIMONITOR__EXPORTERS__FILE__MAX_MB_PER_FILE=10.0
+AIMONITOR__EXPORTERS__OTEL__ENABLED=true
+AIMONITOR__EXPORTERS__OTEL__SERVICE_NAME=my-service
+AIMONITOR__EXPORTERS__OTEL__SPAN_PREFIX=mcp.tool
+AIMONITOR__EXPORTERS__OTEL__ENDPOINT=http://localhost:4318
+AIMONITOR__EXPORTERS__OTEL__SIGNALS__TRACES=true
+AIMONITOR__EXPORTERS__OTEL__SIGNALS__METRICS=false
+AIMONITOR__EXPORTERS__OTEL__SIGNALS__LOGS=false
+AIMONITOR__EXPORTERS__OTEL__METRICS_EXPORT_INTERVAL_MS=60000
 ```
 
 ### Secret references in YAML
@@ -72,7 +78,8 @@ export KAFKA_PASSWORD="..."
 ```
 
 The name after `$secrets.` is looked up exactly as written; it does not use the `AIMONITOR_` prefix. YAML loading fails explicitly if the variable is missing or empty. This syntax is supported when loading YAML; JSON loading does not resolve it.
-Prometheus exporter settings can also be supplied directly through `AIMONITOR_PROMETHEUS_BEARER_TOKEN`.
+Prometheus exporter settings can also be supplied directly through
+`AIMONITOR__EXPORTERS__PROMETHEUS__BEARER_TOKEN`.
 
 ## YAML configuration
 
@@ -301,7 +308,7 @@ You can extend this list with:
 
 ```python
 settings = get_settings()
-settings.sensitive_keys.add("my_secret_field")
+settings.security.sensitive_keys.add("my_secret_field")
 ```
 
 ## Troubleshooting
