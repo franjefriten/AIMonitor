@@ -2,17 +2,14 @@
 
 ## High-level design
 
-AIMonitor is built as a modular monitoring framework for MCP workflows, with a clear separation between:
-
-- internal SDK telemetry
-- user-facing event export
+AIMonitor is built as a modular monitoring framework for MCP workflows, with
+a clear separation between native instrumentation and user-facing event export.
 
 The repository is organized into:
 
 - `src/aimonitor/core/`: event model, registry, and trace primitives
-- `src/aimonitor/sdk/`: public SDK health APIs and native monitoring API
+- `src/aimonitor/sdk/`: public health APIs and native instrumentation under `sdk/native/`
 - `src/aimonitor/exporters/`: output adapters for console, file, SQLite, Webhook/HTTP, Prometheus, OpenTelemetry, and Kafka
-- `src/aimonitor/telemetry/`: internal SDK telemetry manager and OpenTelemetry integration
 - `src/aimonitor/configs/`: settings model and environment handling
 - `tests/`: unit and integration tests
 
@@ -82,8 +79,8 @@ metadata are not exported by default.
 
 The `ExporterRegistry` owns the authoritative health snapshot for registered
 exporters and aggregate SDK readiness. The public liveness and readiness helpers
-in `aimonitor.sdk` read process state and this snapshot; healthchecks and
-transitions are not duplicated into a separate internal OpenTelemetry provider.
+in `aimonitor.sdk` read process state and this snapshot. There is no separate
+internal telemetry API or provider for health transitions.
 
 User-facing signals use the same registry for delivery to configured exporters.
 The OpenTelemetry exporter is an ordinary event exporter and does not own or
