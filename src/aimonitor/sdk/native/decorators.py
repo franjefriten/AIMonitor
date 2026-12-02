@@ -4,7 +4,7 @@ import inspect
 from typing import Callable, Literal, Any, Dict, List
 from uuid import uuid4
 
-from aimonitor.core.observability import monitor
+from aimonitor.sdk.native.observability import monitor
 from aimonitor.utils.logger import logger
 from aimonitor.utils.security import redact_sensitive_data
 from aimonitor.configs.config import get_settings

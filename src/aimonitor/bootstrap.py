@@ -18,6 +18,7 @@ async def initialize_monitor(config_path: str | Path | None = None) -> AIMonitor
     await registry.shutdown()
     settings.reset()
 
+
     if config_path is not None:
         path = Path(config_path)
         if path.suffix.lower() in {".yaml", ".yml"}:
@@ -26,9 +27,6 @@ async def initialize_monitor(config_path: str | Path | None = None) -> AIMonitor
             await settings.load_from_json(path)
 
     setup_logging(env_code=settings.app.env_code if settings.app.env_code is not None else "")
-
-    from aimonitor.telemetry.api import telemetry_producer
-    telemetry_producer.reset()
 
     exporters = []
 
@@ -102,6 +100,3 @@ async def shutdown_monitor() -> None:
     await registry.shutdown()
     settings = get_settings()
     settings.reset()
-
-    from aimonitor.telemetry.api import telemetry_producer
-    telemetry_producer.reset()

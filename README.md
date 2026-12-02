@@ -72,8 +72,7 @@ tracking:
   track_metrics: true
   track_events: true
   track_logs: true
-telemetry:
-  inner_telemetry: false
+health:
   healthcheck_enabled: true
   healthcheck_interval: 60
 exporters:
@@ -123,7 +122,7 @@ AIMonitor is **fully async** with options for syncronicity if necessary. The SDK
 AIMonitor allows you to monitor tools that are executed by an LLM or even tools executed through the MCP protocol, on an MCP server. The most basic example is this one
 
 ```python
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 
 @monitor_tool
 async def fetch_data(user_id: str):
@@ -133,7 +132,7 @@ async def fetch_data(user_id: str):
 Assuming we are using FastMCP to create an mcp server, we can set up
 
 ```Python
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 from fastmcp import FastMCP
 from aimonitor.bootstrap import initialize_monitor, shutdown_monitor
 from contextlib import asynccontextmanager

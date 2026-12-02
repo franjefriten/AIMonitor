@@ -12,7 +12,7 @@ Practical examples demonstrating AIMonitor features.
 Monitor an async function with the `@monitor_tool` decorator:
 
 ```python
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 import asyncio
 
 @monitor_tool
@@ -139,7 +139,7 @@ registry.register(prom_exp)
 Tool arguments containing sensitive keys are automatically redacted:
 
 ```python
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 
 @monitor_tool
 async def authenticate(username: str, password: str, api_key: str):
@@ -157,34 +157,20 @@ Customize sensitive keys:
 from aimonitor.configs.config import get_settings
 
 settings = get_settings()
-settings.sensitive_keys.add("custom_secret")
+settings.security.sensitive_keys.add("custom_secret")
 ```
 
-## Internal SDK telemetry
+## SDK health
 
-Enable AIMonitor's own observability (separate from event export):
+Readiness is derived from the registry's exporter health snapshot. AIMonitor
+does not send internal healthcheck signals to a separate OpenTelemetry provider.
 
 ```python
-from aimonitor.telemetry.api import (
-    configure_internal_telemetry,
-    get_sdk_readiness,
-    get_telemetry_status,
-)
+from aimonitor.sdk import get_process_liveness, get_sdk_readiness
 
-# Enable internal traces
-producer = configure_internal_telemetry(
-    enabled=True,
-    service_name="aimonitor-sdk"
-)
-
-# The producer emits spans and metrics to the configured OTel provider.
-
-# Consumers query local provider availability and SDK health snapshots.
-telemetry_status = get_telemetry_status()
-sdk_readiness = await get_sdk_readiness()
+liveness = await get_process_liveness()
+readiness = await get_sdk_readiness()
 ```
-
-The SDK does not query traces or metrics from an external OpenTelemetry backend. Use the backend-specific client or HTTP API for that operation.
 
 ## Webhook export
 
@@ -230,7 +216,7 @@ await exporter.close()
 Tools can emit error events:
 
 ```python
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 
 @monitor_tool
 async def risky_operation():

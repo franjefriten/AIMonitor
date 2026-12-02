@@ -12,8 +12,8 @@ import httpx
 import pytest
 from prometheus_client import CollectorRegistry, generate_latest
 
-import aimonitor.core.observability as observability_module
-from aimonitor.core.decorators import monitor_tool
+import aimonitor.sdk.native.observability as observability_module
+from aimonitor.sdk.native.decorators import monitor_tool
 from aimonitor.core.event import LogEvent, MCPEvent, MetricEvent, MetricType, SpanEvent
 from aimonitor.core.registry import ExporterRegistry
 from aimonitor.exporters.prometheus import PrometheusExporter

@@ -30,9 +30,11 @@ AIMONITOR_ENV=ENV
 AIMONITOR_TRACK_METRICS=true
 AIMONITOR_TRACK_EVENTS=true
 AIMONITOR_TRACK_LOGS=true
-AIMONITOR_INNER_TELEMETRY=false
 AIMONITOR_HEALTHCHECK_ENABLED=true
 AIMONITOR_HEALTHCHECK_INTERVAL=60
+AIMONITOR_HEALTHCHECK_TIMEOUT=10
+AIMONITOR_HEALTHCHECK_RETRY_POLICY=3
+AIMONITOR_HEALTHCHECK_RECOVERY_TIMEOUT=10
 AIMONITOR_PROMETHEUS_URL=http://localhost:9000
 AIMONITOR_SQLITE_URI=./aimonitor.sqlite
 AIMONITOR_FILE_PATH=./logs
@@ -74,7 +76,7 @@ Prometheus exporter settings can also be supplied directly through `AIMONITOR_PR
 
 ## YAML configuration
 
-AIMonitor accepts a nested exporter layout, including Kafka producer settings and internal SDK telemetry health checks:
+AIMonitor accepts nested exporter and health configuration:
 
 ```yaml
 app:
@@ -86,12 +88,12 @@ tracking:
   track_events: true
   track_logs: true
 
-telemetry:
-  # Only controls sending exporter healthcheck events to OpenTelemetry.
-  # The registry health snapshot remains active when this is false.
-  inner_telemetry: false
+health:
   healthcheck_enabled: true
   healthcheck_interval: 60
+  healthcheck_timeout: 10
+  healthcheck_retry_policy: 3
+  healthcheck_recovery_timeout: 10
 
 exporters:
   prometheus:
@@ -156,10 +158,12 @@ await settings.load_from_yaml("config.yaml")
     "track_events": true,
     "track_logs": true
   },
-  "telemetry": {
-    "inner_telemetry": false,
+  "health": {
     "healthcheck_enabled": true,
-    "healthcheck_interval": 60
+    "healthcheck_interval": 60,
+    "healthcheck_timeout": 10,
+    "healthcheck_retry_policy": 3,
+    "healthcheck_recovery_timeout": 10
   },
   "exporters": {
     "prometheus": {
@@ -188,7 +192,7 @@ await settings.load_from_json("config.json")
 
 ## Runtime fields
 
-The configuration is organized into `app`, `tracking`, `telemetry`, and `exporters` sections. These nested sections are the runtime source of truth.
+The configuration is organized into `app`, `tracking`, `health`, and `exporters` sections. These nested sections are the runtime source of truth.
 
 ## Default values
 
@@ -202,9 +206,11 @@ The most relevant defaults are:
 | `tracking`                 | `track_metrics`        | `true`                                                     |
 | `tracking`                 | `track_events`         | `true`                                                     |
 | `tracking`                 | `track_logs`           | `true`                                                     |
-| `telemetry`                | `inner_telemetry`      | `false`                                                    |
-| `telemetry`                | `healthcheck_enabled`  | `true`                                                     |
-| `telemetry`                | `healthcheck_interval` | `60` seconds                                               |
+| `health`                   | `healthcheck_enabled`  | `true`                                                     |
+| `health`                   | `healthcheck_interval` | `60` seconds                                               |
+| `health`                   | `healthcheck_timeout`  | `10` seconds                                               |
+| `health`                   | `healthcheck_retry_policy` | `3`                                                     |
+| `health`                   | `healthcheck_recovery_timeout` | `10` seconds                                         |
 | `security`                 | `sensitive_keys`       | password, token, api_key, secret, and other credential names |
 | `exporters.redis`          | `enabled`              | `false`                                                    |
 | `exporters.redis`          | `url`                  | `null`                                                     |
@@ -242,13 +248,17 @@ The most relevant defaults are:
 
 The exporter constructors also have explicit standalone defaults. Bootstrap passes the configured values when an exporter is initialized.
 
-### Internal telemetry
+### Healthchecks
 
-- `telemetry.inner_telemetry`
-- `telemetry.healthcheck_enabled`
-- `telemetry.healthcheck_interval`
+- `health.healthcheck_enabled`
+- `health.healthcheck_interval`
+- `health.healthcheck_timeout`
+- `health.healthcheck_retry_policy`
+- `health.healthcheck_recovery_timeout`
 
-These control the SDK observability layer and the background exporter readiness loop.
+These control the registry-owned background healthcheck and recovery loop. The
+registry snapshot is authoritative; internal OpenTelemetry health reporting is
+not part of the SDK.
 
 ### Kafka exporter
 

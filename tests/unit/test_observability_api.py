@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from aimonitor.core.event import SignalType
-from aimonitor.core.observability import monitor
+from aimonitor.sdk.native.observability import monitor
 from aimonitor.exporters.base import BaseExporter
 from aimonitor.core.registry import ExporterRegistry
 from aimonitor.utils.logger import logger

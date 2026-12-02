@@ -14,8 +14,8 @@ from confluent_kafka import KafkaException, aio
 import json
 
 from aimonitor.core.event import Status
-import aimonitor.core.decorators as decorators_module
-from aimonitor.core.decorators import monitor_tool
+import aimonitor.sdk.native.decorators as decorators_module
+from aimonitor.sdk.native.decorators import monitor_tool
 from aimonitor.core.event import MCPEvent
 from aimonitor.core.registry import ExporterRegistry
 from aimonitor.exporters.kafka import KafkaExporter, KafkaHealthProbe
