@@ -18,6 +18,18 @@ Optional integrations:
 pip install "ai-monitor-sdk[opentelemetry,sqlite,prometheus,kafka]"
 ```
 
+Optional LLM provider SDKs for automatic response inspection:
+
+```bash
+pip install "ai-monitor-sdk[openai]"
+pip install "ai-monitor-sdk[anthropic]"
+# Or install both:
+pip install "ai-monitor-sdk[openai,anthropic]"
+```
+
+These provider SDKs are not required dependencies of AIMonitor. Install the
+extra for each SDK whose response objects you want AIMonitor to inspect.
+
 ## Async bootstrap
 
 The runtime entry point is now the async bootstrap:
@@ -74,6 +86,109 @@ The decorator automatically records:
 - execution time
 - status
 - returned payload or error
+
+## LLM usage tracking
+
+The native API records token usage without wrapping or replacing a provider
+client. It supports direct recording, synchronous and asynchronous calls, and
+asynchronous streams.
+
+### Record usage directly
+
+Use `record_llm_call` when the application already has usage data:
+
+```python
+from aimonitor.sdk.native import monitor
+
+event = await monitor.record_llm_call(
+    provider="openai",
+    model="gpt-4.1",
+    operation="response",
+    input_tokens=120,
+    output_tokens=45,
+    total_tokens=165,
+)
+```
+
+Token counts can be `None` when unavailable. AIMonitor calculates
+`total_tokens` from input and output counts when both are known and the provider
+did not report a total. The method returns `None` and does not dispatch when
+`tracking.track_mcptools` is disabled.
+
+### Record a provider call
+
+Use the asynchronous or synchronous context manager around the provider call,
+then pass its response to `record_usage`:
+
+```python
+async with monitor.allm_call(
+    provider="openai",
+    model="gpt-4.1",
+    operation="response",
+) as call:
+    response = await openai_client.responses.create(...)
+    call.record_usage(response)
+```
+
+```python
+with monitor.llm_call(
+    provider="anthropic",
+    model="claude-sonnet",
+    operation="messages",
+) as call:
+    response = anthropic_client.messages.create(...)
+    call.record_usage(response)
+```
+
+When the response is a recognized SDK type, AIMonitor can infer the provider,
+operation, and model. Explicit context values take precedence and are useful
+when a request fails before it produces a response. `record_usage` returns
+`False` for an unrecognized response; the call itself remains usable and the
+context still records its outcome.
+
+The context measures latency and dispatches one event when it exits normally or
+with an exception. Normal exit sets `success`; an escaping exception sets
+`failure` and is re-raised. Set `capture_exceptions=True` to suppress an
+ordinary exception after recording it. Use `call.set_status(...)` or
+`call.register_error()` to record an application-level outcome.
+
+### Record a stream
+
+Pass chunks to `record_stream_chunk` while consuming the provider stream:
+
+```python
+async with monitor.allm_stream(
+    provider="openai",
+    model="gpt-4.1",
+    operation="chat_completion",
+) as call:
+    async for chunk in stream:
+        call.record_stream_chunk(chunk)
+```
+
+A stream produces one `LLMStreamingEvent`, not one event per chunk. AIMonitor
+merges reported usage as chunks arrive and dispatches the final event on context
+exit. Providers that report usage only in a final chunk or response are handled
+without summing intermediate deltas. If a stream fails after usage was received,
+the final failure event retains that partial usage. The streaming event has a
+generated `trace_id`; non-streaming events do not.
+
+### Response inspection and privacy
+
+Install the matching optional extra to enable type-based inspection of OpenAI
+Chat Completions, Responses and Embeddings, or Anthropic Messages responses and
+streams. The SDK response type identifies the provider/API family; it does not
+reveal which cloud service served the request. Without a recognized response
+type, record counts directly with `record_llm_call`.
+
+AIMonitor records normalized usage and selected response metadata. It does not
+capture prompts, completions, credentials, or raw response objects. Sensitive
+keys in supplied metadata are redacted using the configured sensitive-key
+settings. The initial API does not emit separate `ToolEvent` records for tool
+requests.
+
+For the full event fields and provider response-shape matrix, see the
+[Token Consumption API Contract](../reports/token-consumption-api-report.md).
 
 ### Registering exporters
 
