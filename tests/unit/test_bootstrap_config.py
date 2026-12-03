@@ -29,7 +29,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_events: true
+  track_mcptools: false
   track_logs: true
 exporters:
   prometheus:
@@ -58,6 +58,7 @@ exporters:
     settings.reset()
     await settings.load_from_yaml(config_path)
 
+    assert settings.tracking.track_mcptools is False
     assert settings.exporters.prometheus.enabled is True
     assert settings.exporters.prometheus.url is not None
     assert str(settings.exporters.prometheus.url).startswith("http://localhost:9000")
@@ -222,7 +223,10 @@ exporters:
     max_in_flight_requests_per_connection: 3
     buffer_timeout: 2.5
     topics:
-      event: "aimonitor.events"
+      event: "aimonitor.mcptools"
+      tool_call: "aimonitor.tool_calls"
+      llm_call: "aimonitor.llm_calls"
+      llm_streaming_call: "aimonitor.llm_streams"
       metric: "aimonitor.metrics"
       log: "aimonitor.logs"
       span: "aimonitor.spans"
@@ -249,7 +253,13 @@ exporters:
     assert settings.exporters.kafka.group_id == "aimonitor-test-group"
     assert settings.exporters.kafka.max_in_flight_requests_per_connection == 3
     assert settings.exporters.kafka.buffer_timeout == 2.5
-    assert settings.exporters.kafka.topics.event == "aimonitor.events"
+    assert settings.exporters.kafka.topics.event == "aimonitor.mcptools"
+    assert settings.exporters.kafka.topics.tool_call == "aimonitor.tool_calls"
+    assert settings.exporters.kafka.topics.llm_call == "aimonitor.llm_calls"
+    assert (
+        settings.exporters.kafka.topics.llm_streaming_call
+        == "aimonitor.llm_streams"
+    )
     assert settings.exporters.kafka.topics.metric == "aimonitor.metrics"
     assert settings.exporters.kafka.topics.log == "aimonitor.logs"
     assert settings.exporters.kafka.topics.span == "aimonitor.spans"
@@ -608,7 +618,7 @@ exporters:
 
 def test_nested_environment_variables_populate_settings(monkeypatch):
     monkeypatch.setenv("AIMONITOR__APP__ENV_CODE", "stg")
-    monkeypatch.setenv("AIMONITOR__TRACKING__TRACK_EVENTS", "false")
+    monkeypatch.setenv("AIMONITOR__TRACKING__TRACK_MCPTOOLS", "false")
     monkeypatch.setenv("AIMONITOR__HEALTH__HEALTHCHECK_INTERVAL", "25")
     monkeypatch.setenv(
         "AIMONITOR__SECURITY__SENSITIVE_KEYS", "Password, custom_token"
@@ -617,7 +627,7 @@ def test_nested_environment_variables_populate_settings(monkeypatch):
     settings = AIMonitorSettings()
 
     assert settings.app.env_code == "STG"
-    assert settings.tracking.track_events is False
+    assert settings.tracking.track_mcptools is False
     assert settings.health.healthcheck_interval == 25
     assert settings.security.sensitive_keys == {"password", "custom_token"}
     assert set(AIMonitorSettings.model_fields) == {

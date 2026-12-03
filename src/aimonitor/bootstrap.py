@@ -37,6 +37,9 @@ async def initialize_monitor(config_path: str | Path | None = None) -> AIMonitor
         kafka_settings = settings.get_kafka_config()
         kafka_topics = {
             "event": settings.exporters.kafka.topics.event,
+            "tool_call": settings.exporters.kafka.topics.tool_call,
+            "llm_call": settings.exporters.kafka.topics.llm_call,
+            "llm_streaming_call": settings.exporters.kafka.topics.llm_streaming_call,
             "metric": settings.exporters.kafka.topics.metric,
             "log": settings.exporters.kafka.topics.log,
             "span": settings.exporters.kafka.topics.span,
@@ -48,7 +51,12 @@ async def initialize_monitor(config_path: str | Path | None = None) -> AIMonitor
                 batch_size=settings.exporters.kafka.producer.batch_size or 10,
                 buffer_timeout=settings.exporters.kafka.buffer_timeout if settings.exporters.kafka.buffer_timeout is not None else 1.0,
                 topics={
-                    SignalType.EVENT: kafka_topics.get("event") or "",
+                    SignalType.MCPTOOL: kafka_topics.get("event") or "",
+                    SignalType.TOOL_CALL: kafka_topics.get("tool_call") or "",
+                    SignalType.LLM_CALL: kafka_topics.get("llm_call") or "",
+                    SignalType.LLM_STREAMING_CALL: (
+                        kafka_topics.get("llm_streaming_call") or ""
+                    ),
                     SignalType.METRIC: kafka_topics.get("metric") or "",
                     SignalType.LOG: kafka_topics.get("log") or "",
                     SignalType.SPAN: kafka_topics.get("span") or "",

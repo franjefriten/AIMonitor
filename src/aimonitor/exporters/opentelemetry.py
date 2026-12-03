@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import re
 import time
@@ -12,6 +13,8 @@ from urllib.parse import urlparse
 
 from aimonitor.core.event import (
     BaseSignal,
+    LLMEvent,
+    LLMStreamingEvent,
     LogEvent,
     LogStatus,
     MCPEvent,
@@ -20,6 +23,7 @@ from aimonitor.core.event import (
     SignalType,
     SpanEvent,
     Status,
+    ToolEvent,
 )
 from aimonitor.core.exceptions import (
     ExporterConfigurationError,
@@ -28,6 +32,7 @@ from aimonitor.core.exceptions import (
 )
 from aimonitor.exporters.base import BaseExporter
 from aimonitor.utils.logger import logger
+from aimonitor.utils.security import redact_sensitive_data
 
 
 _PENDING_SPAN_TTL_SECONDS = 300
@@ -47,7 +52,10 @@ class OpenTelemetryExporter(BaseExporter):
     """Convert AIMonitor signals to OpenTelemetry and export them over OTLP/HTTP."""
 
     SUPPORTED_SIGNALS = {
-        SignalType.EVENT,
+        SignalType.MCPTOOL,
+        SignalType.TOOL_CALL,
+        SignalType.LLM_CALL,
+        SignalType.LLM_STREAMING_CALL,
         SignalType.SPAN,
         SignalType.METRIC,
         SignalType.LOG,
@@ -238,6 +246,10 @@ class OpenTelemetryExporter(BaseExporter):
                 continue
             if isinstance(event, MCPEvent) and self.traces_enabled:
                 self._export_root_span(event)
+            elif isinstance(event, ToolEvent) and self.traces_enabled:
+                self._export_tool_call(event)
+            elif isinstance(event, LLMEvent) and self.traces_enabled:
+                self._export_llm_call(event)
             elif isinstance(event, SpanEvent) and self.traces_enabled:
                 self._export_nested_span(event)
             elif isinstance(event, MetricEvent) and self.metrics_enabled:
@@ -270,6 +282,84 @@ class OpenTelemetryExporter(BaseExporter):
         except Exception:
             logger.exception(
                 "Failed to export MCP event '%s' to OpenTelemetry.", tool_name
+            )
+            raise
+
+    def _export_tool_call(self, event: ToolEvent) -> None:
+        timestamp = self._timestamp_ns(event.timestamp)
+        try:
+            span = self.tracer.start_span(
+                "llm.tool.request",
+                start_time=timestamp,
+            )
+            try:
+                span.set_attribute("tool.name", event.tool_name)
+                span.set_attribute("llm.call.id", event.llm_call_id)
+                span.set_attribute("tool.status", event.status.value)
+                span.set_attribute(
+                    "tool.arguments",
+                    json.dumps(
+                        redact_sensitive_data(event.arguments)
+                        if event.arguments is not None
+                        else None,
+                        separators=(",", ":"),
+                        sort_keys=True,
+                    ),
+                )
+                if event.tool_call_id:
+                    span.set_attribute("tool.call.id", event.tool_call_id)
+                provider = event.metadata.get("provider")
+                if isinstance(provider, str):
+                    span.set_attribute("llm.provider", provider)
+            finally:
+                span.end(end_time=timestamp)
+        except Exception:
+            logger.exception(
+                "Failed to export tool call '%s' to OpenTelemetry.",
+                event.tool_name,
+            )
+            raise
+
+    def _export_llm_call(self, event: LLMEvent) -> None:
+        start_time = self._timestamp_ns(event.timestamp)
+        end_time = start_time + int(event.latency_seconds * 1_000_000_000)
+        try:
+            span = self.tracer.start_span(
+                f"gen_ai.{event.operation or 'call'}",
+                start_time=start_time,
+            )
+            try:
+                span.set_attribute("gen_ai.system", event.provider)
+                span.set_attribute("gen_ai.operation.name", event.operation or "call")
+                span.set_attribute("llm.call.id", event.id)
+                span.set_attribute("llm.status", event.status.value)
+                for attribute, value in (
+                    ("gen_ai.request.model", event.model),
+                    ("gen_ai.request.id", event.provider_request_id),
+                    ("gen_ai.usage.input_tokens", event.input_tokens),
+                    ("gen_ai.usage.output_tokens", event.output_tokens),
+                    ("gen_ai.usage.cached_input_tokens", event.cached_input_tokens),
+                    ("gen_ai.usage.reasoning_output_tokens", event.reasoning_output_tokens),
+                    ("gen_ai.response.finish_reasons", event.finish_reason),
+                    ("gen_ai.usage.cost_usd", event.cost_usd),
+                ):
+                    if value is not None and value != "":
+                        span.set_attribute(attribute, value)
+                if isinstance(event, LLMStreamingEvent):
+                    span.set_attribute("llm.trace.id", event.trace_id)
+                if event.status in {Status.ERROR, Status.FAILURE}:
+                    span.set_status(
+                        self._otel_status(
+                            self._status_code.ERROR,
+                            description=event.status.value,
+                        )
+                    )
+            finally:
+                span.end(end_time=end_time)
+        except Exception:
+            logger.exception(
+                "Failed to export LLM event '%s' to OpenTelemetry.",
+                event.id,
             )
             raise
 

@@ -7,6 +7,16 @@ from tests.conftest import _generate_mcp_event
 
 import asyncio
 
+
+def test_exporter_registry_instances_are_independent():
+    first_registry = ExporterRegistry()
+    second_registry = ExporterRegistry()
+
+    assert first_registry is not second_registry
+    assert first_registry.exporters == ()
+    assert second_registry.exporters == ()
+
+
 @pytest.mark.asyncio
 async def test_exporter_on_successful_events_batches():
     class SuccessfulExporter(BaseExporter):

@@ -464,7 +464,6 @@ async def test_readiness_uses_cached_lifecycle_snapshot_without_describe(monkeyp
         async def recover(self):
             return True
 
-    registry = ExporterRegistry()
     monkeypatch.setattr(registry, "_start_healthcheck_worker", lambda: None)
     exporter = LifecycleExporter()
     registry.register(exporter)
@@ -660,14 +659,16 @@ async def test_recovery_lock_blocks_only_exports_to_the_recovering_exporter(monk
 
 
 @pytest.mark.asyncio
-async def test_loop_change_discards_health_worker_from_closed_loop():
+async def test_registry_instance_rejects_a_different_event_loop():
     registry = ExporterRegistry()
     old_loop = asyncio.new_event_loop()
     stale_worker = old_loop.create_future()
     registry._loop = old_loop
-    registry._queue = asyncio.Queue()
+    queue = asyncio.Queue()
+    registry._queue = queue
     registry._healthcheck_worker = stale_worker
-    registry._exporter_locks = {1: asyncio.Lock()}
+    locks = {1: asyncio.Lock()}
+    registry._exporter_locks = locks
 
     try:
         current_loop = asyncio.get_running_loop()
@@ -676,10 +677,10 @@ async def test_loop_change_discards_health_worker_from_closed_loop():
 
         old_loop.close()
 
-        assert registry._ensure_runtime_loop(current_loop)
-        assert registry._healthcheck_worker is None
-        assert registry._queue is None
-        assert registry._exporter_locks == {}
+        assert not registry._ensure_runtime_loop(current_loop)
+        assert registry._healthcheck_worker is stale_worker
+        assert registry._queue is queue
+        assert registry._exporter_locks is locks
     finally:
         if not old_loop.is_closed():
             old_loop.close()

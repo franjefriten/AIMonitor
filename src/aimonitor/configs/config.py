@@ -1,5 +1,6 @@
 from enum import Enum
 from functools import lru_cache
+import asyncio
 import json
 from logging import config, getLogger
 import os
@@ -9,7 +10,6 @@ import socket
 from typing import Annotated, Any, Optional
 from urllib.parse import urlparse
 
-import aiofiles
 import yaml
 from pydantic import (
     AliasChoices,
@@ -33,12 +33,25 @@ from aimonitor.core.exceptions import EnvSecretNotFoundError
 
 _VALID_URLS = ("mongodb://", "redis://", "postgres://", "postgresql://", "http://", "https://")
 _SECRET_REFERENCE_PREFIX = "$secrets."
+
+
+def _read_yaml_config(path: Path) -> Any:
+    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+
+def _read_json_config(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
 _SECRET_REFERENCE_PATTERN = re.compile(r"\$secrets\.([A-Za-z_][A-Za-z0-9_]*)")
 
 _ENV_CODE_ALIASES = ("env", "envCode", "env-code", "env_code", "environment")
 _LOGGER_LEVEL_ALIASES = ("log", "logger", "log-level", "log_level", "logLevel")
 _TRACK_METRICS_ALIASES = ("metrics", "track_metrics", "trackMetrics", "track-metrics")
-_TRACK_EVENTS_ALIASES = ("events", "track_events", "trackEvents", "track-events")
+_TRACK_MCPTOOLS_ALIASES = (
+    "mcptools",
+    "track_mcptools",
+    "trackMcpTools",
+    "track-mcptools",
+)
 _TRACK_LOGS_ALIASES = ("logs", "track_logs", "trackLogs", "track-logs")
 _HEALTHCHECK_ENABLED_ALIASES = (
     "healthcheck_enabled",
@@ -115,7 +128,6 @@ _OTEL_SPAN_PREFIX_ALIASES = (
     "otel_span_prefix",
     "spanPrefix",
 )
-
 
 def _resolve_secret_references(value: Any) -> Any:
     if isinstance(value, dict):
@@ -249,10 +261,10 @@ class TrackingSettings(ConfigModel):
         validation_alias=AliasChoices(*_TRACK_METRICS_ALIASES),
         description="Whether metrics are tracked",
     )
-    track_events: bool = Field(
+    track_mcptools: bool = Field(
         default=True,
-        validation_alias=AliasChoices(*_TRACK_EVENTS_ALIASES),
-        description="Whether events are tracked",
+        validation_alias=AliasChoices(*_TRACK_MCPTOOLS_ALIASES),
+        description="Whether MCP tool events are tracked",
     )
     track_logs: bool = Field(
         default=True,
@@ -333,6 +345,9 @@ class KafkaProducerSettings(ConfigModel):
 
 class KafkaTopicsSettings(ConfigModel):
     event: Optional[str] = None
+    tool_call: Optional[str] = None
+    llm_call: Optional[str] = None
+    llm_streaming_call: Optional[str] = None
     metric: Optional[str] = None
     log: Optional[str] = None
     span: Optional[str] = None
@@ -530,23 +545,23 @@ class AIMonitorSettings(BaseSettings):
 
     async def load_from_yaml(self, yaml_file_path: str | Path) -> None:
         yaml_file_path = Path(yaml_file_path)
-        if not yaml_file_path.exists():
+        try:
+            data = await asyncio.to_thread(_read_yaml_config, yaml_file_path)
+        except FileNotFoundError as exc:
             config_logger.error("YAML config file was not found")
-            raise FileNotFoundError("YAML config file was not found")
+            raise FileNotFoundError("YAML config file was not found") from exc
 
-        async with aiofiles.open(yaml_file_path, mode="r", encoding="utf-8") as config_file:
-            data = yaml.safe_load(await config_file.read()) or {}
         self._load_data(data, resolve_secrets=True)
         config_logger.info("YAML config file was loaded into AIMonitor settings")
 
     async def load_from_json(self, json_file_path: str | Path) -> None:
         json_file_path = Path(json_file_path)
-        if not json_file_path.exists():
+        try:
+            data = await asyncio.to_thread(_read_json_config, json_file_path)
+        except FileNotFoundError as exc:
             config_logger.error("JSON config file was not found")
-            raise FileNotFoundError("JSON config file was not found")
+            raise FileNotFoundError("JSON config file was not found") from exc
 
-        async with aiofiles.open(json_file_path, mode="r", encoding="utf-8") as json_file:
-            data = json.loads(await json_file.read())
         self._load_data(data, resolve_secrets=False)
         config_logger.info("JSON config file was loaded into AIMonitor settings")
 

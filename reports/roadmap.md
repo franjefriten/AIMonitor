@@ -24,7 +24,8 @@ The project currently provides:
 - Initial configuration placeholders for MongoDB and PostgreSQL destinations, but no completed MongoDB or PostgreSQL exporters.
 - MCP-oriented tool decorators, trace/span events, and OpenTelemetry integration.
 - A framework-agnostic decorator path, but no native FastMCP, smolagents, or LangChain adapters.
-- Nested configuration sections alongside the existing public configuration surface.
+- Nested configuration sections are now the canonical configuration surface; the `P2-configuration-refactor` milestone removed flat settings fields.
+- The `P4-ai-consumption` milestone delivered the first native LLM usage API for OpenAI and Anthropic responses, including context managers and streaming usage aggregation.
 - Unit coverage for healthcheck lifecycle, configuration, exporters, and bootstrap behavior.
 
 The main remaining risk is not the absence of features. It is the consistency of behavior across exporters, configuration paths, integration environments, and operational failure modes.
@@ -118,7 +119,7 @@ Priorities are defined as follows:
   - `tracking`;
   - `telemetry`;
   - `exporters`.
-- Keep legacy flat fields only where they are still part of the active development contract, and define their precedence explicitly.
+- Keep flat settings fields removed; nested sections are canonical. Continue reducing aliases and documenting accepted YAML and environment variable names.
 - Reduce alias sprawl and document accepted YAML and environment variable names.
 - Validate cross-field requirements, such as an enabled exporter requiring a usable destination.
 - Keep secrets represented by `SecretStr` or equivalent protected types throughout configuration loading.
@@ -136,15 +137,19 @@ Priorities are defined as follows:
 ## Phase 3: Built-in Exporter Reliability and Contract
 
 **Priority:** P1  
-**Goal:** Improve the reliability of every exporter already shipped with AIMonitor while keeping their backend-specific behavior explicit.
+**Goal:** Improve the reliability of every exporter already shipped with AIMonitor while preserving the stabilized exporter contract.
 
 **Scope:** Kafka, Prometheus, OpenTelemetry, Webhook/HTTP, File, SQLite, and Console exporters. This phase does not add MongoDB or PostgreSQL exporters; those remain in Phase 5.
 
+**Contract status:** The contracts for the current built-in exporters, including
+`BaseExporter` and `ProtocolExporter`, were established and documented in
+`P1-exporters-enhanced`. The contract is stable; the remaining Phase 3 work is
+reliability, lifecycle, and test coverage rather than redefining that contract.
+
 ### Work items
 
-- Create an exporter matrix documenting each exporter's configuration, optional dependencies, delivery guarantees, resource ownership, failure behavior, recovery support, and existing tests.
-- Document the required behavior of:
-  - `export()`;
+- Maintain an exporter matrix documenting each exporter's configuration, optional dependencies, delivery guarantees, resource ownership, failure behavior, recovery support, and existing tests.
+- Verify existing exporters continue to honor the documented batch-export behavior and lifecycle methods:
   - `export()`;
   - `healthcheck()`;
   - `describe()`;
@@ -177,7 +182,9 @@ Priorities are defined as follows:
 
 **Priority:** P1
 **Difficulty:** Medium to high
-**Dependencies:** Phase 2 configuration consolidation and Phase 3 exporter contract
+**Dependencies:** Phase 2 configuration consolidation. The current exporter
+contract is already stable; remaining Phase 3 reliability work does not block
+framework adapters or reopen the contract.
 **Goal:** Instrument common AI application frameworks without coupling the AIMonitor core to their optional dependencies or lifecycle models.
 
 ### Why this phase is P1
@@ -352,6 +359,10 @@ without installing any supported framework.
 
 **Priority:** P1  
 **Goal:** Make model usage, token consumption, cost, and policy decisions first-class observability data.
+
+The initial native LLM usage API was delivered under `P4-ai-consumption`.
+This phase covers the follow-on cost, policy, budget, and governance capabilities
+beyond collecting provider-reported usage.
 
 ### Work items
 
@@ -732,3 +743,24 @@ These decisions should be recorded in tests and documentation before adding more
 13. Add registry runtime metrics and snapshot staleness.
 14. Run sustained-load and failure-recovery tests.
 15. Update release documentation and package metadata.
+
+## Progress
+
+- 29/11/2026 `P1-exporters-enhanced` was merged into `develop`. It aimed to fully integrate Phase 1, Phase 2 and Phase 3 all together since they are tightly related.
+  1. Improved all exporters such as Promemtheus, Kafka, OpenTelemetry by hardening healthchecks, registry locks and a bigger battery of unitary and, more importantly, integration tests
+  2. Authentication was added to the previous exporters by creating secret management in .yaml/.json config file through environment variables
+  3. Improved configuration customization (Phase 2); the remaining configuration refactor was later completed by `P2-configuration-refactor`.
+  4. Improved the Kafka exporter (Phase 1)
+  5. The contracts for all exporters were set and documented (Phase 3), including the base contract of `BaseExporter`. `export` method was ditched en substitued by `export_batch`, while keeping the same name. To give an easier access to custom exporters, a `ProtocolExporter` was created.
+- `P2-configuration-refactor` closed **Phase 2: Complete the configuration refactor**, removing flat settings fields and establishing nested configuration as canonical.
+- `P4-ai-consumption` closed **Phase 6: Add AI usage governance**, delivering the first native LLM consumption API for OpenAI and Anthropic, including tool-call events and streaming usage tracking.
+
+## Current Roadmap Position
+
+The exporter contract for the currently supported backends has been stabilized
+and documented. Phase 3 remains open only for reliability, lifecycle, and
+coverage improvements to those exporters; it is not waiting on contract
+definition. Framework adapters in Phase 4 can therefore proceed without
+revisiting the existing exporter contract. New persistence backends such as
+PostgreSQL and MongoDB remain scoped to Phase 5.
+

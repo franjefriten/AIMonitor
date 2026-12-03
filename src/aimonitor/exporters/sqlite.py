@@ -1,6 +1,16 @@
 from aimonitor.exporters.base import BaseDatabaseExporter
 from aimonitor.utils.logger import logger
-from aimonitor.core.event import BaseSignal, SignalType, MCPEvent, LogEvent, MetricEvent, SpanEvent
+from aimonitor.core.event import (
+    BaseSignal,
+    SignalType,
+    MCPEvent,
+    LogEvent,
+    MetricEvent,
+    SpanEvent,
+    LLMEvent,
+    LLMStreamingEvent,
+    ToolEvent,
+)
 
 from collections.abc import Sequence
 import json
@@ -8,14 +18,20 @@ from datetime import datetime
 from enum import Enum
 
 SIGNAL_TABLE_SUFFIX = {
-    SignalType.EVENT: "event",
+    SignalType.MCPTOOL: "mcp_tool",
+    SignalType.TOOL_CALL: "tool_call",
+    SignalType.LLM_CALL: "llm_call",
+    SignalType.LLM_STREAMING_CALL: "llm_streaming_call",
     SignalType.LOG: "log",
     SignalType.METRIC: "metric",
     SignalType.SPAN: "span",
 }
 
 SIGNAL_MODEL_MAP = {
-    SignalType.EVENT: MCPEvent,
+    SignalType.MCPTOOL: MCPEvent,
+    SignalType.TOOL_CALL: ToolEvent,
+    SignalType.LLM_CALL: LLMEvent,
+    SignalType.LLM_STREAMING_CALL: LLMStreamingEvent,
     SignalType.LOG: LogEvent,
     SignalType.METRIC: MetricEvent,
     SignalType.SPAN: SpanEvent
@@ -23,7 +39,15 @@ SIGNAL_MODEL_MAP = {
 
 class SQLiteExporter(BaseDatabaseExporter):
 
-    SUPPORTED_SIGNALS = {SignalType.EVENT, SignalType.LOG, SignalType.METRIC, SignalType.SPAN}
+    SUPPORTED_SIGNALS = {
+        SignalType.MCPTOOL,
+        SignalType.TOOL_CALL,
+        SignalType.LLM_CALL,
+        SignalType.LLM_STREAMING_CALL,
+        SignalType.LOG,
+        SignalType.METRIC,
+        SignalType.SPAN,
+    }
 
     def __init__(self, dsn: str, table_name: str = "aimonitor"):
         super().__init__(dsn=dsn)
@@ -92,7 +116,11 @@ class SQLiteExporter(BaseDatabaseExporter):
             placeholders = ", ".join(["?" for _ in field_names])
             rows = []
             for event in events:
-                row = [self._serialize_value(getattr(event, field)) for field in field_names]
+                serialized_event = event.model_dump()
+                row = [
+                    self._serialize_value(serialized_event[field])
+                    for field in field_names
+                ]
                 rows.append(tuple(row))
             await self.client.executemany(
                 f"INSERT OR REPLACE INTO {table_name} ({columns}) VALUES ({placeholders})",

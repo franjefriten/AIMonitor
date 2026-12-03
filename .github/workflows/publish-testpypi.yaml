@@ -49,9 +49,9 @@ jobs:
                   DEPENDENCY_SET: ${{ matrix.dependency-set }}
               run: |
                   if [ "$DEPENDENCY_SET" = "minimum" ]; then
-                    python -m pip install -c .github/constraints/minimum-exporter-dependencies.txt -e ".[opentelemetry,sqlite,kafka,prometheus]"
+                    python -m pip install -c .github/constraints/minimum-optional-dependencies.txt -e ".[opentelemetry,sqlite,kafka,prometheus,openai,anthropic]"
                   else
-                    python -m pip install -e ".[opentelemetry,sqlite,kafka,prometheus]"
+                    python -m pip install -e ".[opentelemetry,sqlite,kafka,prometheus,openai,anthropic]"
                   fi
 
             - name: Install test dependencies
@@ -64,7 +64,7 @@ jobs:
 
             - name: Check optional dependency imports
               run: |
-                  python -c "import aimonitor; import opentelemetry, confluent_kafka, aiosqlite, prometheus_client; print(aimonitor.__version__)"
+                  python -c "import aimonitor; import opentelemetry, confluent_kafka, aiosqlite, prometheus_client, openai, anthropic; print(aimonitor.__version__)"
 
             - name: Setup docker containers for integration tests on Linux
               if: runner.os == 'Linux'

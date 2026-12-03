@@ -22,6 +22,10 @@ Public imports use the `aimonitor` namespace, for example
 
 The `ExporterRegistry` collects exporters and manages background workers that process event batches.
 It supports multiple exporter implementations and handles exporter failure without breaking the main workflow.
+The module-level `registry` is the SDK's default instance; constructing
+`ExporterRegistry()` creates an independent registry. Each instance is bound to
+one event loop, so applications using multiple loops concurrently should create
+and route events to a separate instance for each loop.
 
 ### `sdk.native`
 
