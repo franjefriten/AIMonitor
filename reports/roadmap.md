@@ -137,15 +137,19 @@ Priorities are defined as follows:
 ## Phase 3: Built-in Exporter Reliability and Contract
 
 **Priority:** P1  
-**Goal:** Improve the reliability of every exporter already shipped with AIMonitor while keeping their backend-specific behavior explicit.
+**Goal:** Improve the reliability of every exporter already shipped with AIMonitor while preserving the stabilized exporter contract.
 
 **Scope:** Kafka, Prometheus, OpenTelemetry, Webhook/HTTP, File, SQLite, and Console exporters. This phase does not add MongoDB or PostgreSQL exporters; those remain in Phase 5.
 
+**Contract status:** The contracts for the current built-in exporters, including
+`BaseExporter` and `ProtocolExporter`, were established and documented in
+`P1-exporters-enhanced`. The contract is stable; the remaining Phase 3 work is
+reliability, lifecycle, and test coverage rather than redefining that contract.
+
 ### Work items
 
-- Create an exporter matrix documenting each exporter's configuration, optional dependencies, delivery guarantees, resource ownership, failure behavior, recovery support, and existing tests.
-- Document the required behavior of:
-  - `export()`;
+- Maintain an exporter matrix documenting each exporter's configuration, optional dependencies, delivery guarantees, resource ownership, failure behavior, recovery support, and existing tests.
+- Verify existing exporters continue to honor the documented batch-export behavior and lifecycle methods:
   - `export()`;
   - `healthcheck()`;
   - `describe()`;
@@ -178,7 +182,9 @@ Priorities are defined as follows:
 
 **Priority:** P1
 **Difficulty:** Medium to high
-**Dependencies:** Phase 2 configuration consolidation and Phase 3 exporter contract
+**Dependencies:** Phase 2 configuration consolidation. The current exporter
+contract is already stable; remaining Phase 3 reliability work does not block
+framework adapters or reopen the contract.
 **Goal:** Instrument common AI application frameworks without coupling the AIMonitor core to their optional dependencies or lifecycle models.
 
 ### Why this phase is P1
@@ -743,7 +749,18 @@ These decisions should be recorded in tests and documentation before adding more
 - 29/11/2026 `P1-exporters-enhanced` was merged into `develop`. It aimed to fully integrate Phase 1, Phase 2 and Phase 3 all together since they are tightly related.
   1. Improved all exporters such as Promemtheus, Kafka, OpenTelemetry by hardening healthchecks, registry locks and a bigger battery of unitary and, more importantly, integration tests
   2. Authentication was added to the previous exporters by creating secret management in .yaml/.json config file through environment variables
-  3. Improved configuration customization (Phase 2), still some effort needed on better managing the configuration fields as stated on the roadmap
+  3. Improved configuration customization (Phase 2); the remaining configuration refactor was later completed by `P2-configuration-refactor`.
   4. Improved the Kafka exporter (Phase 1)
   5. The contracts for all exporters were set and documented (Phase 3), including the base contract of `BaseExporter`. `export` method was ditched en substitued by `export_batch`, while keeping the same name. To give an easier access to custom exporters, a `ProtocolExporter` was created.
+- `P2-configuration-refactor` closed **Phase 2: Complete the configuration refactor**, removing flat settings fields and establishing nested configuration as canonical.
+- `P4-ai-consumption` closed **Phase 6: Add AI usage governance**, delivering the first native LLM consumption API for OpenAI and Anthropic, including tool-call events and streaming usage tracking.
+
+## Current Roadmap Position
+
+The exporter contract for the currently supported backends has been stabilized
+and documented. Phase 3 remains open only for reliability, lifecycle, and
+coverage improvements to those exporters; it is not waiting on contract
+definition. Framework adapters in Phase 4 can therefore proceed without
+revisiting the existing exporter contract. New persistence backends such as
+PostgreSQL and MongoDB remain scoped to Phase 5.
 
