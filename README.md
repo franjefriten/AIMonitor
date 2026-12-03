@@ -11,6 +11,7 @@ AIMonitor tracks tool execution, exports monitoring events, and supports **OpenT
 ## ✨ Features
 
 - 🎯 **Tool Monitoring** — Automatic event capture with `@monitor_tool` decorator
+- 🧠 **LLM Usage Tracking** — Direct, synchronous, asynchronous, and streaming token usage events
 - 📤 **Multiple Exporters** — File, SQLite, Prometheus, Redis, Kafka, Webhook, OpenTelemetry
 - 🔐 **Sensitive Data Redaction** — Automatically masks API keys and secrets
 - 🛡️ **Authentication for exporters** — The sdk provides an authentication layer for safe monitoring 
@@ -30,6 +31,12 @@ This will install the most basic implementation of AIMonitor, but most exporters
 
 ```bash
 pip install "ai-monitor-sdk[opentelemetry,sqlite,prometheus,kafka]"
+```
+
+For automatic response inspection, install the optional provider SDK extras:
+
+```bash
+pip install "ai-monitor-sdk[openai,anthropic]"
 ```
 
 ### Exporters
@@ -154,6 +161,41 @@ def add(a: int, b: int) -> int:
 ```
 
 Refer to the documentation on [usage](docs/usage.md) for further explanation on how to set up
+
+### Track LLM usage
+
+The native API measures calls without wrapping or replacing the provider client:
+
+```python
+from aimonitor.sdk.native import monitor
+
+async with monitor.allm_call(
+    provider="openai",
+    model="gpt-4.1",
+    operation="response",
+) as call:
+    response = await llm_client.responses.create(...)
+    call.record_usage(response)
+```
+
+For streams, pass chunks as they are consumed. AIMonitor emits one final
+streaming event rather than one event per chunk:
+
+```python
+async with monitor.allm_stream(
+    provider="openai",
+    model="gpt-4.1",
+    operation="chat_completion",
+) as call:
+    async for chunk in stream:
+        call.record_stream_chunk(chunk)
+```
+
+Usage can also be recorded directly with `await monitor.record_llm_call(...)`,
+or synchronously with `with monitor.llm_call(...)`. Provider response inspection
+requires the matching optional SDK extra. Prompts and completions are not
+captured. See the [LLM usage guide](docs/usage.md#llm-usage-tracking) for the
+complete API and behavior.
 
 ### Export events
 
