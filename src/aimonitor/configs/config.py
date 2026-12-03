@@ -337,6 +337,9 @@ class KafkaProducerSettings(ConfigModel):
 
 class KafkaTopicsSettings(ConfigModel):
     event: Optional[str] = None
+    tool_call: Optional[str] = None
+    llm_call: Optional[str] = None
+    llm_streaming_call: Optional[str] = None
     metric: Optional[str] = None
     log: Optional[str] = None
     span: Optional[str] = None

@@ -13,7 +13,15 @@ class WebhookExporter(HTTPBaseExporter):
     Exporter for HTTP, used to send events to an HTTP endpoint.
     """
 
-    SUPPORTED_SIGNALS = {SignalType.MCPTOOL, SignalType.LOG, SignalType.METRIC, SignalType.SPAN}
+    SUPPORTED_SIGNALS = {
+        SignalType.MCPTOOL,
+        SignalType.TOOL_CALL,
+        SignalType.LLM_CALL,
+        SignalType.LLM_STREAMING_CALL,
+        SignalType.LOG,
+        SignalType.METRIC,
+        SignalType.SPAN,
+    }
     
     def __init__(self, url, headers=None, auth=None):
         super().__init__(url=url, headers=headers, auth=auth)

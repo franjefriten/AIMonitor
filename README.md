@@ -193,7 +193,9 @@ async with monitor.allm_stream(
 
 Usage can also be recorded directly with `await monitor.record_llm_call(...)`,
 or synchronously with `with monitor.llm_call(...)`. Provider response inspection
-requires the matching optional SDK extra. Prompts and completions are not
+requires the matching optional SDK extra. A recognized tool request also
+produces a separate, redacted `ToolEvent`; this records the provider's request,
+not whether the application executed the tool. Prompts and completions are not
 captured. See the [LLM usage guide](docs/usage.md#llm-usage-tracking) for the
 complete API and behavior.
 

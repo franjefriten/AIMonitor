@@ -168,10 +168,12 @@ async with monitor.allm_stream(
 
 A stream produces one `LLMStreamingEvent`, not one event per chunk. AIMonitor
 merges reported usage as chunks arrive and dispatches the final event on context
-exit. Providers that report usage only in a final chunk or response are handled
-without summing intermediate deltas. If a stream fails after usage was received,
-the final failure event retains that partial usage. The streaming event has a
-generated `trace_id`; non-streaming events do not.
+exit. Tool calls are assembled from response chunks and emitted as one
+`ToolEvent` per requested tool when the context exits. Providers that report
+usage only in a final chunk or response are handled without summing intermediate
+deltas. If a stream fails after usage was received, the final failure event
+retains that partial usage. The streaming event has a generated `trace_id`;
+non-streaming events do not.
 
 ### Response inspection and privacy
 
@@ -183,9 +185,9 @@ type, record counts directly with `record_llm_call`.
 
 AIMonitor records normalized usage and selected response metadata. It does not
 capture prompts, completions, credentials, or raw response objects. Sensitive
-keys in supplied metadata are redacted using the configured sensitive-key
-settings. The initial API does not emit separate `ToolEvent` records for tool
-requests.
+keys in supplied metadata and tool arguments are redacted using the configured
+sensitive-key settings. A separate `ToolEvent` is emitted for each tool request
+observed in a provider response.
 
 For the full event fields and provider response-shape matrix, see the
 [Token Consumption API Contract](../reports/token-consumption-api-report.md).
@@ -249,6 +251,9 @@ exporter = KafkaExporter(
     buffer_timeout=1.0,
     topics={
         SignalType.MCPTOOL: "aimonitor.mcp_tools",
+        SignalType.TOOL_CALL: "aimonitor.tool_calls",
+        SignalType.LLM_CALL: "aimonitor.llm_calls",
+        SignalType.LLM_STREAMING_CALL: "aimonitor.llm_streams",
         SignalType.METRIC: "aimonitor.metrics",
         SignalType.SPAN: "aimonitor.spans",
         SignalType.LOG: "aimonitor.logs",
@@ -282,6 +287,9 @@ exporters:
     bootstrap_servers: "localhost:9092"
     topics:
       event: "aimonitor.mcp_tools"
+      tool_call: "aimonitor.tool_calls"
+      llm_call: "aimonitor.llm_calls"
+      llm_streaming_call: "aimonitor.llm_streams"
       metric: "aimonitor.metrics"
       span: "aimonitor.spans"
       log: "aimonitor.logs"

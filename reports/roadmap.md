@@ -24,7 +24,8 @@ The project currently provides:
 - Initial configuration placeholders for MongoDB and PostgreSQL destinations, but no completed MongoDB or PostgreSQL exporters.
 - MCP-oriented tool decorators, trace/span events, and OpenTelemetry integration.
 - A framework-agnostic decorator path, but no native FastMCP, smolagents, or LangChain adapters.
-- Nested configuration sections alongside the existing public configuration surface.
+- Nested configuration sections are now the canonical configuration surface; the `P2-configuration-refactor` milestone removed flat settings fields.
+- The `P4-ai-consumption` milestone delivered the first native LLM usage API for OpenAI and Anthropic responses, including context managers and streaming usage aggregation.
 - Unit coverage for healthcheck lifecycle, configuration, exporters, and bootstrap behavior.
 
 The main remaining risk is not the absence of features. It is the consistency of behavior across exporters, configuration paths, integration environments, and operational failure modes.
@@ -118,7 +119,7 @@ Priorities are defined as follows:
   - `tracking`;
   - `telemetry`;
   - `exporters`.
-- Keep legacy flat fields only where they are still part of the active development contract, and define their precedence explicitly.
+- Keep flat settings fields removed; nested sections are canonical. Continue reducing aliases and documenting accepted YAML and environment variable names.
 - Reduce alias sprawl and document accepted YAML and environment variable names.
 - Validate cross-field requirements, such as an enabled exporter requiring a usable destination.
 - Keep secrets represented by `SecretStr` or equivalent protected types throughout configuration loading.
@@ -352,6 +353,10 @@ without installing any supported framework.
 
 **Priority:** P1  
 **Goal:** Make model usage, token consumption, cost, and policy decisions first-class observability data.
+
+The initial native LLM usage API was delivered under `P4-ai-consumption`.
+This phase covers the follow-on cost, policy, budget, and governance capabilities
+beyond collecting provider-reported usage.
 
 ### Work items
 

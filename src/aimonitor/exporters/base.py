@@ -37,7 +37,16 @@ class BaseExporter(ABC):
     """
     Base class for all exporters. This class defines the interface that all exporters must implement.
     """
-    SUPPORTED_SIGNALS: set[SignalType] = {SignalType.MCPTOOL, SignalType.METRIC, SignalType.LOG, SignalType.SPAN, SignalType._INNER}  # logs everything
+    SUPPORTED_SIGNALS: set[SignalType] = {
+        SignalType.MCPTOOL,
+        SignalType.TOOL_CALL,
+        SignalType.LLM_CALL,
+        SignalType.LLM_STREAMING_CALL,
+        SignalType.METRIC,
+        SignalType.LOG,
+        SignalType.SPAN,
+        SignalType._INNER,
+    }
 
     @abstractmethod
     async def export(self, event_batch: Sequence[BaseSignal]) -> None:

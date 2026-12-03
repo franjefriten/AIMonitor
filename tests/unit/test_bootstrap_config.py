@@ -224,6 +224,9 @@ exporters:
     buffer_timeout: 2.5
     topics:
       event: "aimonitor.mcptools"
+      tool_call: "aimonitor.tool_calls"
+      llm_call: "aimonitor.llm_calls"
+      llm_streaming_call: "aimonitor.llm_streams"
       metric: "aimonitor.metrics"
       log: "aimonitor.logs"
       span: "aimonitor.spans"
@@ -251,6 +254,12 @@ exporters:
     assert settings.exporters.kafka.max_in_flight_requests_per_connection == 3
     assert settings.exporters.kafka.buffer_timeout == 2.5
     assert settings.exporters.kafka.topics.event == "aimonitor.mcptools"
+    assert settings.exporters.kafka.topics.tool_call == "aimonitor.tool_calls"
+    assert settings.exporters.kafka.topics.llm_call == "aimonitor.llm_calls"
+    assert (
+        settings.exporters.kafka.topics.llm_streaming_call
+        == "aimonitor.llm_streams"
+    )
     assert settings.exporters.kafka.topics.metric == "aimonitor.metrics"
     assert settings.exporters.kafka.topics.log == "aimonitor.logs"
     assert settings.exporters.kafka.topics.span == "aimonitor.spans"

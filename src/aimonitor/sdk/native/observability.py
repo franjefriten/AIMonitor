@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator, Generator, Mapping, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone
+import json
 from typing import Any, Optional, Protocol
 import time
 from uuid import uuid4
@@ -20,6 +21,7 @@ from aimonitor.core.event import (
     LLMEvent,
     LLMStreamingEvent,
     Provider,
+    ToolEvent,
 )
 from aimonitor.core.trace import Trace
 from aimonitor.core.registry import registry
@@ -59,14 +61,58 @@ def _safe_metadata(metadata: dict[str, Any] | None) -> dict[str, Any]:
     return redacted if isinstance(redacted, dict) else {}
 
 
+def _tool_arguments(value: Any) -> tuple[dict[str, Any] | None, str | None]:
+    if isinstance(value, Mapping):
+        parsed = dict(value)
+    elif isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError:
+            return None, "invalid_json"
+    else:
+        return None, "unavailable"
+
+    if not isinstance(parsed, dict):
+        return None, "not_an_object"
+    return _safe_metadata(parsed), None
+
+
+def _tool_call(
+    *,
+    key: str,
+    tool_call_id: Any,
+    tool_name: Any,
+    arguments: Any = None,
+    arguments_fragment: Any = None,
+    metadata: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    result = {
+        "key": key,
+        "tool_call_id": _string_value(tool_call_id),
+        "tool_name": _string_value(tool_name),
+        "metadata": metadata or {},
+    }
+    if arguments is not None:
+        result["arguments"] = arguments
+    if isinstance(arguments_fragment, str):
+        result["arguments_fragment"] = arguments_fragment
+    return result
+
+
 class LLMEventAdapter(Protocol):
-    def extract(self, response: object, operation: str) -> dict[str, Any]:
+    def extract(
+        self, response: object, operation: str, streaming: bool = False
+    ) -> dict[str, Any]:
         """Return normalized fields that are present in a recognized response."""
         ...
 
 
 class _OpenAIResponseAdapter:
-    def extract(self, response: object, operation: str) -> dict[str, Any]:
+    def extract(
+        self, response: object, operation: str, streaming: bool = False
+    ) -> dict[str, Any]:
+        original_response = response
+        response_type = _string_value(_read_path(response, "type"))
         nested_response = _read_path(response, "response")
         if nested_response is not None:
             response = nested_response
@@ -91,6 +137,8 @@ class _OpenAIResponseAdapter:
             )
             choices = _read_path(response, "choices")
             if isinstance(choices, Sequence) and not isinstance(choices, (str, bytes)):
+                tool_calls = []
+                tool_call_deltas = []
                 fields["finish_reason"] = next(
                     (
                         reason
@@ -102,6 +150,49 @@ class _OpenAIResponseAdapter:
                     ),
                     None,
                 )
+                for choice_position, choice in enumerate(choices):
+                    choice_index = _token_count(_read_path(choice, "index"))
+                    if choice_index is None:
+                        choice_index = choice_position
+                    calls = _read_path(
+                        choice, "delta" if streaming else "message", "tool_calls"
+                    )
+                    if not isinstance(calls, Sequence) or isinstance(calls, (str, bytes)):
+                        continue
+                    for call_position, call in enumerate(calls):
+                        call_index = _token_count(_read_path(call, "index"))
+                        if call_index is None:
+                            call_index = call_position
+                        function = _read_path(call, "function")
+                        call_fields = _tool_call(
+                            key=f"openai:chat:{choice_index}:{call_index}",
+                            tool_call_id=_read_path(call, "id"),
+                            tool_name=_read_path(function, "name"),
+                            arguments=(
+                                None
+                                if streaming
+                                else _read_path(function, "arguments")
+                            ),
+                            arguments_fragment=(
+                                _read_path(function, "arguments")
+                                if streaming
+                                else None
+                            ),
+                            metadata={
+                                "choice_index": choice_index,
+                                "tool_index": call_index,
+                            },
+                        )
+                        if call_fields is None:
+                            continue
+                        if streaming:
+                            tool_call_deltas.append(call_fields)
+                        else:
+                            tool_calls.append(call_fields)
+                if tool_calls:
+                    fields["tool_calls"] = tool_calls
+                if tool_call_deltas:
+                    fields["tool_call_deltas"] = tool_call_deltas
         elif operation == "response":
             fields.update(
                 input_tokens=_token_count(_read_path(usage, "input_tokens")),
@@ -114,6 +205,84 @@ class _OpenAIResponseAdapter:
                     _read_path(usage, "output_tokens_details", "reasoning_tokens")
                 ),
             )
+            tool_calls = []
+            tool_call_deltas = []
+
+            def add_output_item(item: Any, position: int, *, streamed: bool) -> None:
+                if _read_path(item, "type") != "function_call":
+                    return
+                item_id = _string_value(_read_path(item, "id"))
+                call_id = _string_value(_read_path(item, "call_id"))
+                call_fields = _tool_call(
+                    key=f"openai:response:{item_id or call_id or position}",
+                    tool_call_id=call_id,
+                    tool_name=_read_path(item, "name"),
+                    arguments=_read_path(item, "arguments"),
+                    metadata={"output_index": position},
+                )
+                if call_fields is not None:
+                    (tool_call_deltas if streamed else tool_calls).append(call_fields)
+
+            output = _read_path(response, "output")
+            if isinstance(output, Sequence) and not isinstance(output, (str, bytes)):
+                for position, item in enumerate(output):
+                    add_output_item(item, position, streamed=streaming)
+
+            item = _read_path(original_response, "item")
+            if item is not None:
+                add_output_item(item, _token_count(_read_path(original_response, "output_index")) or 0, streamed=True)
+
+            if response_type in {
+                "response.function_call_arguments.delta",
+                "response.function_call_arguments.done",
+            }:
+                item_id = _string_value(_read_path(original_response, "item_id"))
+                delta_fields = _tool_call(
+                    key=f"openai:response:{item_id or 'unknown'}",
+                    tool_call_id=None,
+                    tool_name=None,
+                    arguments=(
+                        _read_path(original_response, "arguments")
+                        if response_type.endswith(".done")
+                        else None
+                    ),
+                    arguments_fragment=(
+                        _read_path(original_response, "delta")
+                        if response_type.endswith(".delta")
+                        else None
+                    ),
+                    metadata={
+                        "output_index": _token_count(
+                            _read_path(original_response, "output_index")
+                        )
+                    },
+                )
+                if delta_fields is None:
+                    delta_fields = {
+                        "key": f"openai:response:{item_id or 'unknown'}",
+                        "tool_call_id": None,
+                        "tool_name": None,
+                        "metadata": {
+                            "output_index": _token_count(
+                                _read_path(original_response, "output_index")
+                            )
+                        },
+                    }
+                    if response_type.endswith(".done"):
+                        delta_fields["arguments"] = _read_path(
+                            original_response, "arguments"
+                        )
+                    elif isinstance(
+                        _read_path(original_response, "delta"), str
+                    ):
+                        delta_fields["arguments_fragment"] = _read_path(
+                            original_response, "delta"
+                        )
+                tool_call_deltas.append(delta_fields)
+            if tool_calls:
+                fields["tool_calls"] = tool_calls
+            if tool_call_deltas:
+                fields["tool_call_deltas"] = tool_call_deltas
         elif operation == "embedding":
             fields.update(
                 input_tokens=_token_count(_read_path(usage, "prompt_tokens")),
@@ -124,7 +293,10 @@ class _OpenAIResponseAdapter:
 
 
 class _AnthropicResponseAdapter:
-    def extract(self, response: object, operation: str) -> dict[str, Any]:
+    def extract(
+        self, response: object, operation: str, streaming: bool = False
+    ) -> dict[str, Any]:
+        original_response = response
         message = _read_path(response, "message")
         if message is not None:
             response = message
@@ -144,7 +316,7 @@ class _AnthropicResponseAdapter:
         if cache_creation_count is not None:
             metadata["anthropic.cache_creation_input_tokens"] = cache_creation_count
 
-        return {
+        fields = {
             "model": _string_value(_read_path(response, "model")),
             "provider_request_id": _string_value(_read_path(response, "id")),
             "anthropic_input_tokens": input_count,
@@ -158,6 +330,60 @@ class _AnthropicResponseAdapter:
             ),
             "metadata": metadata,
         }
+        event_type = _string_value(_read_path(original_response, "type"))
+        content = _read_path(response, "content")
+        tool_calls = []
+        if isinstance(content, Sequence) and not isinstance(content, (str, bytes)):
+            for position, block in enumerate(content):
+                if _read_path(block, "type") != "tool_use":
+                    continue
+                call_fields = _tool_call(
+                    key=f"anthropic:messages:{position}",
+                    tool_call_id=_read_path(block, "id"),
+                    tool_name=_read_path(block, "name"),
+                    arguments=_read_path(block, "input"),
+                    metadata={"content_index": position},
+                )
+                if call_fields is not None:
+                    tool_calls.append(call_fields)
+
+        tool_call_deltas = []
+        if event_type:
+            block = _read_path(original_response, "content_block")
+            block_index = _token_count(_read_path(original_response, "index"))
+            if _read_path(block, "type") == "tool_use":
+                call_fields = _tool_call(
+                    key=f"anthropic:messages:{block_index or 0}",
+                    tool_call_id=_read_path(block, "id"),
+                    tool_name=_read_path(block, "name"),
+                    arguments=_read_path(block, "input"),
+                    metadata={"content_index": block_index or 0},
+                )
+                if call_fields is not None:
+                    tool_call_deltas.append(call_fields)
+
+            delta = _read_path(original_response, "delta")
+            if (
+                _read_path(delta, "type") == "input_json_delta"
+                and block_index is not None
+            ):
+                partial_json = _read_path(delta, "partial_json")
+                if isinstance(partial_json, str):
+                    tool_call_deltas.append(
+                        {
+                            "key": f"anthropic:messages:{block_index}",
+                            "tool_call_id": None,
+                            "tool_name": None,
+                            "arguments_fragment": partial_json,
+                            "metadata": {"content_index": block_index},
+                        }
+                    )
+
+        if tool_calls:
+            fields["tool_calls"] = tool_calls
+        if tool_call_deltas:
+            fields["tool_call_deltas"] = tool_call_deltas
+        return fields
 
 
 _RESPONSE_ADAPTERS: dict[str, LLMEventAdapter] = {
@@ -187,6 +413,9 @@ class LLMAsyncContextManager:
             "cache_creation_input_tokens": None,
             "cache_read_input_tokens": None,
         }
+        self._tool_events: dict[str, ToolEvent] = {}
+        self._stream_tool_calls: dict[str, dict[str, Any]] = {}
+        self._tool_call_sequence = 0
         event_type = LLMStreamingEvent if streaming else LLMEvent
         self.event: LLMEvent = event_type(
             provider=self._provider_override or Provider.UNKNOWN.value,
@@ -217,7 +446,14 @@ class LLMAsyncContextManager:
             return False
 
         adapter = _RESPONSE_ADAPTERS[response_kind.provider]
-        fields = adapter.extract(response, response_kind.operation)
+        fields = adapter.extract(
+            response, response_kind.operation, response_kind.streaming
+        )
+        self._record_tool_calls(
+            fields,
+            provider=response_kind.provider,
+            streaming=response_kind.streaming,
+        )
 
         if self._provider_override is None:
             self.event.provider = response_kind.provider
@@ -269,6 +505,104 @@ class LLMAsyncContextManager:
         self._reconcile_total_tokens()
         return True
 
+    def _record_tool_calls(
+        self,
+        fields: dict[str, Any],
+        *,
+        provider: str,
+        streaming: bool,
+    ) -> None:
+        calls = fields.get("tool_calls", ())
+        deltas = fields.get("tool_call_deltas", ())
+        request_id = (
+            self.event.id
+            if streaming
+            else _string_value(fields.get("provider_request_id")) or self.event.id
+        )
+        if streaming:
+            for call in (*calls, *deltas):
+                self._accumulate_stream_tool_call(
+                    {
+                        **call,
+                        "key": f"{request_id}:{call.get('key', '')}",
+                    }
+                )
+            return
+
+        for call in calls:
+            self._add_tool_event(
+                {**call, "key": f"{request_id}:{call.get('key', '')}"},
+                provider,
+            )
+
+    def _add_tool_event(self, call: dict[str, Any], provider: str) -> None:
+        tool_name = _string_value(call.get("tool_name"))
+        if tool_name is None:
+            logger.warning("Skipping provider tool call without a tool name.")
+            return
+
+        self._tool_call_sequence += 1
+        key = _string_value(call.get("key")) or f"tool:{self._tool_call_sequence}"
+        arguments, argument_error = _tool_arguments(call.get("arguments"))
+        metadata = {
+            "provider": provider,
+            "phase": "requested",
+            **(call.get("metadata") or {}),
+        }
+        if argument_error is not None:
+            metadata["arguments_status"] = argument_error
+
+        self._tool_events[key] = ToolEvent(
+            llm_call_id=self.event.id,
+            tool_name=tool_name,
+            tool_call_id=_string_value(call.get("tool_call_id")),
+            arguments=arguments,
+            status=Status.UNKNOWN,
+            metadata=_safe_metadata(metadata),
+        )
+
+    def _accumulate_stream_tool_call(self, call: dict[str, Any]) -> None:
+        key = _string_value(call.get("key"))
+        if key is None:
+            self._tool_call_sequence += 1
+            key = f"tool:{self._tool_call_sequence}"
+
+        accumulated = self._stream_tool_calls.setdefault(
+            key,
+            {
+                "key": key,
+                "tool_call_id": None,
+                "tool_name": None,
+                "arguments": None,
+                "argument_fragments": [],
+                "metadata": {},
+            },
+        )
+        for field_name in ("tool_call_id", "tool_name"):
+            field_value = _string_value(call.get(field_name))
+            if field_value is not None:
+                accumulated[field_name] = field_value
+
+        arguments = call.get("arguments")
+        if arguments is not None:
+            accumulated["arguments"] = arguments
+            if arguments not in ("", {}):
+                accumulated["argument_fragments"] = []
+
+        fragment = call.get("arguments_fragment")
+        if isinstance(fragment, str):
+            accumulated["argument_fragments"].append(fragment)
+
+        accumulated["metadata"].update(call.get("metadata") or {})
+
+    def _finish_stream_tool_calls(self) -> None:
+        for call in self._stream_tool_calls.values():
+            fragments = call["argument_fragments"]
+            if fragments:
+                call["arguments"] = "".join(fragments)
+            self._add_tool_event(call, self.event.provider)
+        self._stream_tool_calls.clear()
+
     def record_stream_chunk(self, chunk: LLMResponseType) -> bool:
         return self.record_usage(chunk)
 
@@ -303,6 +637,8 @@ class LLMAsyncContextManager:
             self.event.status = Status.FAILURE
         elif self.event.status == Status.UNKNOWN:
             self.event.status = Status.SUCCESS
+        if self.streaming:
+            self._finish_stream_tool_calls()
         self._reconcile_total_tokens()
         try:
             self.event = type(self.event).model_validate(self.event.model_dump())
@@ -321,10 +657,12 @@ class LLMAsyncContextManager:
         if not self._tracking_enabled():
             return
         try:
-            await registry.dispatch(events=[self.event])
+            await registry.dispatch(
+                events=[self.event, *self._tool_events.values()]
+            )
         except Exception as exc:
             logger.error(
-                "Could not dispatch the LLM event (%s); leaving the provider outcome unchanged.",
+                "Could not dispatch LLM and tool events (%s); leaving the provider outcome unchanged.",
                 type(exc).__name__,
             )
 
@@ -385,10 +723,12 @@ class LLMSyncContextManager:
         self.event = self._context.event
         if valid and self._context._tracking_enabled():
             try:
-                registry.sync_dispatch(events=[self.event])
+                registry.sync_dispatch(
+                    events=[self.event, *self._context._tool_events.values()]
+                )
             except Exception as dispatch_error:
                 logger.error(
-                    "Could not dispatch the LLM event (%s); leaving the provider outcome unchanged.",
+                    "Could not dispatch LLM and tool events (%s); leaving the provider outcome unchanged.",
                     type(dispatch_error).__name__,
                 )
         return bool(

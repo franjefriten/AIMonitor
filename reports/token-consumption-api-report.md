@@ -454,10 +454,24 @@ by the client application. It should include at least:
 - `llm_call_id`, linking it to the `LLMEvent` that requested it.
 - `tool_name`.
 - `tool_call_id`, when supplied by the provider.
-- `arguments`, after applying the configured sensitive-field redaction.
-- `status`, indicating whether the tool was accepted, executed, rejected, or failed.
+- `arguments`, after applying the configured sensitive-field redaction; it is
+  `None` when the provider arguments are missing or invalid.
+- `status`, which is `unknown` when only the provider's request is observed.
 - `input_schema` and `output_schema` summaries or references, when available.
 - `metadata` for provider-specific tool-call fields.
+
+The first native API emits a request-phase `ToolEvent` with
+`metadata["phase"] == "requested"`. It cannot claim that the application
+accepted, executed, rejected, or failed the tool because the native API does
+not instrument the application's tool dispatcher. Streaming tool-call fragments
+are assembled and emitted once when the LLM context exits.
+
+The event uses `SignalType.TOOL_CALL`. Console, File, HTTP/Webhook, SQLite, and
+Kafka exporters accept it; Kafka deployments configure the `tool_call` topic.
+These event exporters also persist `LLMEvent` and `LLMStreamingEvent`; Kafka
+uses the `llm_call` and `llm_streaming_call` topics. OpenTelemetry exports
+these three event types as spans when trace export is enabled. Prometheus
+remains metric-only.
 
 `ToolEvent` does not require a `trace_id`. If the caller is already using a trace
 for a framework or application flow, that context may be copied into metadata,

@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field, model_validator
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, get_args
 from uuid import uuid4
 import socket
 from aimonitor.configs.config import get_settings
@@ -56,10 +56,12 @@ class SignalType(str, Enum):
     """
     Type of observability signal emitted by the public API.
     List of possible signal types:
-    - event: a generic event signal.
+    - tool_call: a tool request observed in an LLM response.
     - log: a log signal.
     - metric: a metric signal.
     - span: a tracing span signal.
+    - llm_call: a non-streaming LLM usage signal.
+    - llm_streaming_call: a streaming LLM usage signal.
     - inner: an internal SDK signal related to the health of the SDK, not meant for user consumption.
     """
     MCPTOOL = "mcp_tool"
@@ -69,6 +71,7 @@ class SignalType(str, Enum):
     _INNER = "inner"  # Internal SDK signal, not meant for user consumption
     LLM_CALL = "llm_call"
     LLM_STREAMING_CALL = "llm_streaming_call"
+    TOOL_CALL = "tool_call"
 
 
 # Health
@@ -157,7 +160,16 @@ class BaseSignal(BaseModel):
             if var_name == "id":
                 continue
             var_type = var_metadata.annotation
-            sql_type = _MAP_SQLITE_TYPING.get(var_type, "TEXT")
+            sql_type = _MAP_SQLITE_TYPING.get(var_type)
+            if sql_type is None:
+                sql_type = next(
+                    (
+                        _MAP_SQLITE_TYPING[argument]
+                        for argument in get_args(var_type)
+                        if argument in _MAP_SQLITE_TYPING
+                    ),
+                    "TEXT",
+                )
             columns.append(f"    {var_name} {sql_type}")
         query = ",\n".join(columns)
         return f"""
@@ -170,6 +182,7 @@ _STATUS_SQL_VALUES = ", ".join(f"'{status.value}'" for status in Status)
 
 _MAP_SQLITE_TYPING = {
     str: "TEXT",
+    int: "INTEGER",
     float: "REAL",
     datetime: "NUMERIC",
     Status: f"TEXT CHECK (status IN ({_STATUS_SQL_VALUES}))",
@@ -303,3 +316,17 @@ class LLMEvent(BaseSignal):
 class LLMStreamingEvent(LLMEvent):
     event_type: SignalType = Field(default=SignalType.LLM_STREAMING_CALL)
     trace_id: str = Field(default_factory=lambda: str(uuid4()), description="ID that identifies chunks of the same call")
+
+
+class ToolEvent(BaseSignal):
+    event_type: SignalType = Field(default=SignalType.TOOL_CALL)
+    llm_call_id: str = Field(description="ID of the LLM event that requested this tool.")
+    tool_name: str
+    tool_call_id: str | None = None
+    arguments: dict[str, Any] | None = None
+    status: Status = Field(
+        default=Status.UNKNOWN,
+        description="Execution status; unknown when only the provider request was observed.",
+    )
+    input_schema: dict[str, Any] | None = None
+    output_schema: dict[str, Any] | None = None
