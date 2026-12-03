@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator, Generator, Mapping, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Optional, Protocol
+import time
 from uuid import uuid4
 
 from aimonitor.core.event import ( 
@@ -17,16 +18,384 @@ from aimonitor.core.event import (
     MetricType, 
     SpanEvent,
     LLMEvent,
-    Provider
+    LLMStreamingEvent,
+    Provider,
 )
 from aimonitor.core.trace import Trace
 from aimonitor.core.registry import registry
 from aimonitor.utils.logger import logger
 from aimonitor.configs.config import get_settings, _VALID_ENV_CODE
 from aimonitor.utils.context import _trace_context
+from aimonitor.core.types import LLMResponseType, identify_response
+from aimonitor.utils.security import redact_sensitive_data
 
 settings = get_settings()
 
+
+def _read_path(value: object, *path: str) -> Any:
+    current: Any = value
+    for name in path:
+        if current is None:
+            return None
+        if isinstance(current, Mapping):
+            current = current.get(name)
+        else:
+            current = getattr(current, name, None)
+    return current
+
+
+def _token_count(value: Any) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
+
+
+def _string_value(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _safe_metadata(metadata: dict[str, Any] | None) -> dict[str, Any]:
+    redacted = redact_sensitive_data(metadata or {})
+    return redacted if isinstance(redacted, dict) else {}
+
+
+class LLMEventAdapter(Protocol):
+    def extract(self, response: object, operation: str) -> dict[str, Any]:
+        """Return normalized fields that are present in a recognized response."""
+        ...
+
+
+class _OpenAIResponseAdapter:
+    def extract(self, response: object, operation: str) -> dict[str, Any]:
+        nested_response = _read_path(response, "response")
+        if nested_response is not None:
+            response = nested_response
+        usage = _read_path(response, "usage")
+        fields: dict[str, Any] = {
+            "model": _string_value(_read_path(response, "model")),
+            "provider_request_id": _string_value(_read_path(response, "id")),
+            "metadata": {},
+        }
+
+        if operation == "chat_completion":
+            fields.update(
+                input_tokens=_token_count(_read_path(usage, "prompt_tokens")),
+                output_tokens=_token_count(_read_path(usage, "completion_tokens")),
+                total_tokens=_token_count(_read_path(usage, "total_tokens")),
+                cached_input_tokens=_token_count(
+                    _read_path(usage, "prompt_tokens_details", "cached_tokens")
+                ),
+                reasoning_output_tokens=_token_count(
+                    _read_path(usage, "completion_tokens_details", "reasoning_tokens")
+                ),
+            )
+            choices = _read_path(response, "choices")
+            if isinstance(choices, Sequence) and not isinstance(choices, (str, bytes)):
+                fields["finish_reason"] = next(
+                    (
+                        reason
+                        for reason in (
+                            _string_value(_read_path(choice, "finish_reason"))
+                            for choice in choices
+                        )
+                        if reason is not None
+                    ),
+                    None,
+                )
+        elif operation == "response":
+            fields.update(
+                input_tokens=_token_count(_read_path(usage, "input_tokens")),
+                output_tokens=_token_count(_read_path(usage, "output_tokens")),
+                total_tokens=_token_count(_read_path(usage, "total_tokens")),
+                cached_input_tokens=_token_count(
+                    _read_path(usage, "input_tokens_details", "cached_tokens")
+                ),
+                reasoning_output_tokens=_token_count(
+                    _read_path(usage, "output_tokens_details", "reasoning_tokens")
+                ),
+            )
+        elif operation == "embedding":
+            fields.update(
+                input_tokens=_token_count(_read_path(usage, "prompt_tokens")),
+                output_tokens=None,
+                total_tokens=_token_count(_read_path(usage, "total_tokens")),
+            )
+        return fields
+
+
+class _AnthropicResponseAdapter:
+    def extract(self, response: object, operation: str) -> dict[str, Any]:
+        message = _read_path(response, "message")
+        if message is not None:
+            response = message
+        usage = _read_path(response, "usage")
+        if usage is None:
+            usage = _read_path(message, "usage")
+        if usage is None:
+            usage = _read_path(response, "usage")
+
+        input_count = _token_count(_read_path(usage, "input_tokens"))
+        cache_creation_count = _token_count(
+            _read_path(usage, "cache_creation_input_tokens")
+        )
+        cached_count = _token_count(_read_path(usage, "cache_read_input_tokens"))
+        output_count = _token_count(_read_path(usage, "output_tokens"))
+        metadata: dict[str, Any] = {}
+        if cache_creation_count is not None:
+            metadata["anthropic.cache_creation_input_tokens"] = cache_creation_count
+
+        return {
+            "model": _string_value(_read_path(response, "model")),
+            "provider_request_id": _string_value(_read_path(response, "id")),
+            "anthropic_input_tokens": input_count,
+            "anthropic_cache_creation_input_tokens": cache_creation_count,
+            "anthropic_cache_read_input_tokens": cached_count,
+            "output_tokens": output_count,
+            "total_tokens": _token_count(_read_path(usage, "total_tokens")),
+            "finish_reason": _string_value(
+                _read_path(response, "stop_reason")
+                or _read_path(response, "delta", "stop_reason")
+            ),
+            "metadata": metadata,
+        }
+
+
+_RESPONSE_ADAPTERS: dict[str, LLMEventAdapter] = {
+    "openai": _OpenAIResponseAdapter(),
+    "anthropic": _AnthropicResponseAdapter(),
+}
+
+
+class LLMAsyncContextManager:
+    def __init__(
+        self,
+        provider: str | None = None,
+        model: str | None = None,
+        operation: str | None = None,
+        *,
+        capture_exceptions: bool = False,
+        streaming: bool = False,
+    ) -> None:
+        self._provider_override = self._normalize_provider(provider)
+        self._model_override = model
+        self._operation_override = operation
+        self.capture_exceptions = capture_exceptions
+        self.streaming = streaming
+        self._started_at: float | None = None
+        self._anthropic_input_components: dict[str, int | None] = {
+            "input_tokens": None,
+            "cache_creation_input_tokens": None,
+            "cache_read_input_tokens": None,
+        }
+        event_type = LLMStreamingEvent if streaming else LLMEvent
+        self.event: LLMEvent = event_type(
+            provider=self._provider_override or Provider.UNKNOWN.value,
+            model=model or "",
+            operation=operation or "",
+        )
+
+    @staticmethod
+    def _normalize_provider(provider: str | Provider | None) -> str | None:
+        if provider is None:
+            return None
+        return provider.value if isinstance(provider, Provider) else provider
+
+    def record_usage(self, response: LLMResponseType) -> bool:
+        """Extract and merge usage from a supported provider response."""
+        try:
+            return self._record_usage(response)
+        except Exception as exc:
+            logger.warning(
+                "Could not extract LLM usage from the response (%s); preserving the call.",
+                type(exc).__name__,
+            )
+            return False
+
+    def _record_usage(self, response: LLMResponseType) -> bool:
+        response_kind = identify_response(response)
+        if response_kind is None:
+            return False
+
+        adapter = _RESPONSE_ADAPTERS[response_kind.provider]
+        fields = adapter.extract(response, response_kind.operation)
+
+        if self._provider_override is None:
+            self.event.provider = response_kind.provider
+        if self._operation_override is None:
+            self.event.operation = response_kind.operation
+        if self._model_override is None and fields.get("model") is not None:
+            self.event.model = fields["model"]
+
+        if response_kind.provider == "anthropic":
+            for component_name in self._anthropic_input_components:
+                value = fields.get(f"anthropic_{component_name}")
+                if value is not None:
+                    self._anthropic_input_components[component_name] = value
+            known_components = [
+                value
+                for value in self._anthropic_input_components.values()
+                if value is not None
+            ]
+            if known_components:
+                self.event.input_tokens = sum(known_components)
+            cached_tokens = self._anthropic_input_components[
+                "cache_read_input_tokens"
+            ]
+            if cached_tokens is not None:
+                self.event.cached_input_tokens = cached_tokens
+
+        fields_to_apply = [
+            "output_tokens",
+            "total_tokens",
+            "reasoning_output_tokens",
+            "finish_reason",
+            "provider_request_id",
+        ]
+        if response_kind.provider != "anthropic":
+            fields_to_apply.extend(("input_tokens", "cached_input_tokens"))
+        for field_name in fields_to_apply:
+            field_value = fields.get(field_name)
+            if field_value is not None:
+                setattr(self.event, field_name, field_value)
+
+        metadata = _safe_metadata(self.event.metadata)
+        metadata.update(_safe_metadata(fields.get("metadata")))
+        cache_creation_tokens = self._anthropic_input_components[
+            "cache_creation_input_tokens"
+        ]
+        if response_kind.provider == "anthropic" and cache_creation_tokens is not None:
+            metadata["anthropic.cache_creation_input_tokens"] = cache_creation_tokens
+        self.event.metadata = metadata
+        self._reconcile_total_tokens()
+        return True
+
+    def record_stream_chunk(self, chunk: LLMResponseType) -> bool:
+        return self.record_usage(chunk)
+
+    def record_call(self, response: LLMResponseType) -> bool:
+        return self.record_usage(response)
+
+    def set_status(self, status: Status | str) -> None:
+        self.event.status = status if isinstance(status, Status) else Status(status)
+
+    def register_error(self) -> None:
+        self.event.status = Status.ERROR
+
+    def _reconcile_total_tokens(self) -> None:
+        input_tokens = self.event.input_tokens
+        output_tokens = self.event.output_tokens
+        if input_tokens is None or output_tokens is None:
+            return
+        calculated_total = input_tokens + output_tokens
+        if self.event.total_tokens is None:
+            self.event.total_tokens = calculated_total
+        elif self.event.total_tokens != calculated_total:
+            metadata = _safe_metadata(self.event.metadata)
+            metadata["provider_reported_total_tokens"] = self.event.total_tokens
+            metadata["calculated_total_tokens"] = calculated_total
+            self.event.metadata = metadata
+            self.event.total_tokens = calculated_total
+
+    def _finish(self, failed: bool) -> bool:
+        if self._started_at is not None:
+            self.event.latency_seconds = max(0.0, time.perf_counter() - self._started_at)
+        if failed:
+            self.event.status = Status.FAILURE
+        elif self.event.status == Status.UNKNOWN:
+            self.event.status = Status.SUCCESS
+        self._reconcile_total_tokens()
+        try:
+            self.event = type(self.event).model_validate(self.event.model_dump())
+        except Exception as exc:
+            logger.warning(
+                "Could not validate the LLM event (%s); skipping dispatch.",
+                type(exc).__name__,
+            )
+            return False
+        return True
+
+    def _tracking_enabled(self) -> bool:
+        return settings.tracking.track_mcptools
+
+    async def _dispatch_async(self) -> None:
+        if not self._tracking_enabled():
+            return
+        try:
+            await registry.dispatch(events=[self.event])
+        except Exception as exc:
+            logger.error(
+                "Could not dispatch the LLM event (%s); leaving the provider outcome unchanged.",
+                type(exc).__name__,
+            )
+
+    async def __aenter__(self) -> "LLMAsyncContextManager":
+        if self._started_at is None:
+            self._started_at = time.perf_counter()
+        return self
+
+    async def __aexit__(self, exc_type, exc_value, traceback) -> bool:
+        valid = self._finish(failed=exc_type is not None)
+        if valid:
+            await self._dispatch_async()
+        return bool(
+            self.capture_exceptions
+            and exc_type is not None
+            and issubclass(exc_type, Exception)
+        )
+
+
+class LLMSyncContextManager:
+    def __init__(
+        self,
+        provider: str | None = None,
+        model: str | None = None,
+        operation: str | None = None,
+        *,
+        capture_exceptions: bool = False,
+    ) -> None:
+        self._context = LLMAsyncContextManager(
+            provider=provider,
+            model=model,
+            operation=operation,
+            capture_exceptions=capture_exceptions,
+        )
+        self.event = self._context.event
+
+    def record_usage(self, response: LLMResponseType) -> bool:
+        result = self._context.record_usage(response)
+        self.event = self._context.event
+        return result
+
+    def record_call(self, response: LLMResponseType) -> bool:
+        return self.record_usage(response)
+
+    def set_status(self, status: Status | str) -> None:
+        self._context.set_status(status)
+
+    def register_error(self) -> None:
+        self._context.register_error()
+
+    def __enter__(self) -> "LLMSyncContextManager":
+        if self._context._started_at is None:
+            self._context._started_at = time.perf_counter()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> bool:
+        valid = self._context._finish(failed=exc_type is not None)
+        self.event = self._context.event
+        if valid and self._context._tracking_enabled():
+            try:
+                registry.sync_dispatch(events=[self.event])
+            except Exception as dispatch_error:
+                logger.error(
+                    "Could not dispatch the LLM event (%s); leaving the provider outcome unchanged.",
+                    type(dispatch_error).__name__,
+                )
+        return bool(
+            self._context.capture_exceptions
+            and exc_type is not None
+            and issubclass(exc_type, Exception)
+        )
 
 class ObservabilityAPI:
     """Public entry point for emitting structured observability signals."""
@@ -283,19 +652,116 @@ class ObservabilityAPI:
             current_span.error = msg
         return event
 
-    # LLM comsuption
+    # LLM consumption
 
-    @asynccontextmanager
-    async def allm_call(
+    async def record_llm_call(
         self,
+        *,
         provider: str,
         model: str,
         operation: str,
-    ) -> AsyncGenerator[AsyncGenerator[LLMEvent | None]]:
-        # Identify provider and mecanism
+        input_tokens: int | None,
+        output_tokens: int | None,
+        total_tokens: int | None = None,
+        status: Status | str = Status.SUCCESS,
+        latency_seconds: float = 0.0,
+        cached_input_tokens: int | None = None,
+        reasoning_output_tokens: int | None = None,
+        finish_reason: str | None = None,
+        provider_request_id: str | None = None,
+        cost_usd: float | None = None,
+        credential_hint: str | None = None,
+        resource_hint: str | None = None,
+        metadata: dict[str, Any] | None = None,
+        environment: Optional[_VALID_ENV_CODE | str] = None,
+        version: str = "",
+    ) -> LLMEvent | None:
+        """Create and dispatch a normalized non-streaming LLM event."""
+        if not settings.tracking.track_mcptools:
+            logger.error(
+                "LLM calls are not being tracked due to environment configuration."
+            )
+            return None
 
-        async def record_usage(*args, **kwargs):
-            logger.info(f"recording call to provider: {provider}, model: {model}, operation: {operation}")
+        event = LLMEvent(
+            provider=provider,
+            model=model,
+            operation=operation,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            total_tokens=total_tokens,
+            status=status,
+            latency_seconds=latency_seconds,
+            cached_input_tokens=cached_input_tokens,
+            reasoning_output_tokens=reasoning_output_tokens,
+            finish_reason=finish_reason,
+            provider_request_id=provider_request_id,
+            cost_usd=cost_usd,
+            credential_hint=credential_hint,
+            resource_hint=resource_hint,
+            metadata=_safe_metadata(metadata),
+            environment=environment,
+            version=version,
+        )
+        try:
+            await registry.dispatch(events=[event])
+        except Exception as exc:
+            logger.error(
+                "Could not dispatch the LLM event (%s); recording remains available to the caller.",
+                type(exc).__name__,
+            )
+        return event
+
+    def allm_call(
+        self,
+        provider: str | None = None,
+        model: str | None = None,
+        operation: str | None = None,
+        *,
+        capture_exceptions: bool = False,
+    ) -> LLMAsyncContextManager:
+        """Measure an asynchronous non-streaming LLM call."""
+        return LLMAsyncContextManager(
+            provider=provider,
+            model=model,
+            operation=operation,
+            capture_exceptions=capture_exceptions,
+        )
+
+    def allm_stream(
+        self,
+        provider: str | None = None,
+        model: str | None = None,
+        operation: str | None = None,
+        *,
+        capture_exceptions: bool = False,
+    ) -> LLMAsyncContextManager:
+        """Measure an asynchronous streaming LLM call."""
+        return LLMAsyncContextManager(
+            provider=provider,
+            model=model,
+            operation=operation,
+            capture_exceptions=capture_exceptions,
+            streaming=True,
+        )
+
+    def llm_call(
+        self,
+        provider: str | None = None,
+        model: str | None = None,
+        operation: str | None = None,
+        *,
+        capture_exceptions: bool = False,
+    ) -> LLMSyncContextManager:
+        """Measure a synchronous non-streaming LLM call."""
+        return LLMSyncContextManager(
+            provider=provider,
+            model=model,
+            operation=operation,
+            capture_exceptions=capture_exceptions,
+        )
+
+
             
 
 

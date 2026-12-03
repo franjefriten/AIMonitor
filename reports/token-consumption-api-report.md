@@ -31,20 +31,22 @@ levels while sharing the same normalized usage contract. It does not require
 provider-specific fields in the common model; provider-only data remains in
 `metadata`.
 
-### Required fields
+### Core fields
 
 | Field | Type | Description |
 |---|---|---|
 | `provider` | `str` | Provider name, such as `openai` or `anthropic`. |
 | `model` | `str` | Model identifier reported or selected by the caller. |
-| `input_tokens` | `int` | Number of input or prompt tokens. |
-| `output_tokens` | `int` | Number of output or completion tokens. |
-| `total_tokens` | `int` | Total tokens consumed by the call. |
+| `input_tokens` | `int \| None` | Number of input or prompt tokens; `None` when unavailable. |
+| `output_tokens` | `int \| None` | Number of output or completion tokens; `None` when unavailable. |
+| `total_tokens` | `int \| None` | Total tokens consumed by the call; `None` when unavailable. |
 | `status` | `Status` | Call result: `success`, `error`, `failure`, or `warning`. |
 | `operation` | `str` | Logical operation, such as `chat_completion`, `response`, or `embedding`. |
 | `latency_seconds` | `float` | End-to-end call duration in seconds. |
 
-The inherited fields provide `timestamp`, `metadata`, `environment`, `hostname`,
+The event always includes these fields; token counts remain `None` when the
+provider does not report them and they cannot be calculated unambiguously. The
+inherited fields provide `timestamp`, `metadata`, `environment`, `hostname`,
 `version`, and `id`.
 
 ### Optional fields
@@ -235,23 +237,46 @@ The adapter contract is intentionally tolerant:
 - Unknown response shapes must not prevent the LLM call or AIMonitor dispatch
   when tracking is best-effort.
 
-Adapters may initially be external integrations or simple built-in helpers.
-OpenAI and Anthropic support should not be added as provider-specific branches
-inside `ObservabilityAPI`, the registry, or the exporters.
+OpenAI and Anthropic response adapters belong to the native AIMonitor API
+implementation, not to the framework middleware integrations under
+`aimonitor.sdk.providers`. Keep response parsing out of the registry and
+exporters.
 
-### Typical provider fields
+### Response-shape inspection matrix
 
-This section summarizes common provider-specific values. It is a starting set,
-not a provider compatibility matrix. Provider-only fields should be copied into
-`metadata` unless they are promoted to a common field by the `LLMEvent` contract.
+For supported SDKs, the concrete response type selects the extractor and
+identifies the SDK family and operation. The model is read from the response
+when available. Paths use attribute notation for SDK objects; mapping
+responses may expose equivalent keys.
 
-| Provider or call type | Typical fields | Metadata examples |
-|---|---|---|
-| OpenAI chat or Responses API | Input, output, cached input, reasoning output, finish reason, request ID | `reasoning_effort`, `service_tier`, `response_model`, cache details |
-| Anthropic Messages API | Input, output, cache creation, cache read, stop reason, request ID | `cache_creation_type`, `stop_sequence`, `thinking_type` |
-| Azure OpenAI or Azure AI Foundry | Input, output, deployment, endpoint region, request ID | `deployment`, `api_version`, `azure_region`, `resource_hint` |
-| Embeddings APIs | Input tokens, provider model, request ID | `dimensions`, `encoding_format`, `embedding_type` |
-| Provider-specific or custom models | Whatever usage object is available | Original usage field names, provider response type, normalized fields |
+| Provider operation | Non-stream response and usage paths | Streaming response and usage paths | Related fields to inspect |
+|---|---|---|---|
+| OpenAI Chat Completions (`chat_completion`) | `response.model`; `response.usage.prompt_tokens`, `response.usage.completion_tokens`, `response.usage.total_tokens`. Optional details: `response.usage.prompt_tokens_details.cached_tokens`, `response.usage.completion_tokens_details.reasoning_tokens`. | `ChatCompletionChunk` objects contain deltas. Usage is available at `chunk.usage` on the final chunk only when requested with `stream_options={"include_usage": True}`; do not sum deltas. The final chunk can have an empty `choices` list. | `response.id`; `response.choices[*].finish_reason`. Tool requests: `response.choices[*].message.tool_calls[*]` (stream chunks use `chunk.choices[*].delta.tool_calls[*]`). |
+| OpenAI Responses (`response`) | `response.model`; `response.usage.input_tokens`, `response.usage.output_tokens`, `response.usage.total_tokens`. Optional details: `response.usage.input_tokens_details.cached_tokens`, `response.usage.output_tokens_details.reasoning_tokens`. | Consume the terminal `response.completed` event and inspect `event.response.usage`; intermediate events are not a complete usage record. | `response.id`; output items in `response.output[*]`. Function tool requests are items with `type="function_call"` and expose `call_id`, `name`, and `arguments`. |
+| Anthropic Messages (`messages`) | `message.model`; `message.usage.input_tokens`, `message.usage.output_tokens`, `message.usage.cache_creation_input_tokens`, `message.usage.cache_read_input_tokens`. | Prefer the SDK's accumulated final `message.usage` when available. For raw events, input usage starts at `event.message.usage` on `message_start`; inspect the latest `event.usage` on `message_delta` for final cumulative counts and do not add successive deltas together. | `message.id`; `message.stop_reason`. Tool requests are `message.content[*]` blocks with `type="tool_use"` and expose `id`, `name`, and `input`. |
+| OpenAI Embeddings (`embedding`) | `response.model`; `response.usage.prompt_tokens`, `response.usage.total_tokens`. This operation has no generated completion-token count. | No streaming usage shape is assumed for this operation. | `response.data[*].embedding`; request ID when available. |
+
+These are documented response shapes, not a promise that every model, SDK
+version, or compatible endpoint returns every optional field. Extract only
+recognized values; do not infer missing token counts from content or treat
+unreported usage as a measured zero. If a response shape is unknown, preserve
+the call and leave those normalized fields unavailable.
+
+Read optional usage fields defensively and preserve missing values as
+unavailable. The adapter must not infer token counts from prompts or
+completions, and an unrecognized response must not break the provider call.
+
+See the official references for [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
+[Chat Completions streaming](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events),
+[Responses](https://developers.openai.com/api/reference/resources/responses),
+[Embeddings](https://developers.openai.com/api/reference/resources/embeddings),
+[Anthropic Messages](https://platform.claude.com/docs/en/api/messages), and
+[Anthropic streaming](https://platform.claude.com/docs/en/build-with-claude/streaming).
+
+Provider-only fields should be copied into `metadata` unless they are promoted
+to a common field by the `LLMEvent` contract. Examples include OpenAI
+`reasoning_effort` and `service_tier`, Anthropic `stop_sequence` and
+`thinking_type`, or Azure `deployment`, `api_version`, and `azure_region`.
 
 Provider-specific fields must keep provider-neutral names only when their
 meaning is unambiguous. Otherwise, names should remain namespaced, for example
@@ -261,6 +286,81 @@ The adapter must preserve a distinction between fields reported by the provider
 and fields calculated by AIMonitor. Calculated values may use names such as
 `calculated_total_tokens`; provider-reported values must keep their original or
 normalized provider meaning.
+
+## Strategy
+
+The initial implementation will support the official OpenAI and Anthropic
+Python SDKs. It will use their response classes to select a native response
+adapter and extract fields from the response object. AIMonitor will not
+maintain a parallel set of generic response protocols as the primary runtime
+dispatch mechanism.
+
+The `openai` and `anthropic` packages will be optional dependencies, exposed
+through separate install extras. Importing AIMonitor without either SDK must
+remain supported. If an SDK package is absent, its response types are
+unavailable and the corresponding `isinstance` checks must be guarded. Do not
+silently convert arbitrary import or SDK errors into an unavailable type:
+only an absent optional package is an expected condition.
+
+The proposed optional dependency ranges are `openai>=1.66.0,<4.0.0` and
+`anthropic>=1.0.0,<3.0.0`. These ranges are a compatibility target, not proof
+that every release in each range has identical response models. CI should test
+the minimum and current supported releases before widening or retaining a
+range.
+
+For recognized responses, the context manager can infer the SDK family and
+operation from the response type and the model from its `model` field where
+available. These values need not be required context-manager arguments;
+optional caller-supplied values may override inference when a response is not
+returned, such as when a request fails before producing a response. The
+context-manager API still determines whether the operation is streaming,
+because an accumulated streaming result may have the same type as a
+non-streaming response.
+
+`isinstance` identifies a supported SDK response class and its API shape; it
+does not necessarily identify the remote cloud that served the request. For
+example, Azure OpenAI and OpenAI-compatible cloud endpoints can return OpenAI
+SDK response classes. Treat the inferred provider as the SDK/API family unless
+an explicit source hint is supplied.
+
+The core response fields are expected to remain usable across the proposed
+ranges, but exact model identity or every field is not guaranteed. Anthropic
+preserves existing input and output parameters within an API version while
+allowing optional fields and enum values to be added; its migration guides
+also document breaking changes to other SDK surfaces. OpenAI's HTTPX2
+migration notes that parsed response models are unchanged by that transport
+migration, but later SDK releases continue to add response and usage fields.
+Therefore each adapter will read fields defensively, tolerate optional
+additions, and leave unknown response types unclassified rather than guessing
+from class-name strings.
+
+The Anthropic Python SDK documents integrations with Amazon Bedrock, Claude
+Platform on AWS, Anthropic-managed and Google-managed Claude on Google Cloud,
+and Microsoft Foundry. Its platform-specific package extras cover Bedrock,
+AWS, Vertex, and Google Cloud; Microsoft Foundry support is included in the
+base package. When these integrations are used through the Anthropic Python
+SDK, the Anthropic response adapter can be reused. Separate cloud-native APIs,
+such as Bedrock Converse, are not covered by that response-type support and
+would need an adapter if added later. See the [Anthropic Python SDK
+documentation](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python).
+
+The OpenAI SDK also provides `AzureOpenAI`; Google Vertex AI documents an
+OpenAI-compatible Chat Completions endpoint, and Amazon Bedrock documents
+OpenAI-compatible Responses and Chat Completions endpoints. These paths can
+reuse OpenAI response adapters when called through the OpenAI SDK, subject to
+each endpoint's feature support. AIMonitor does not need to add cloud SDKs to
+its own dependency list for response parsing; cloud authentication and any
+platform-specific extras remain the responsibility of the selected client
+SDK or application. See [Azure OpenAI in the Python
+SDK](https://github.com/openai/openai-python#azure-openai),
+[OpenAI on Bedrock](https://developers.openai.com/api/docs/guides/amazon-bedrock),
+and [Vertex AI's OpenAI-compatible endpoint](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/samples/generativeaionvertexai-gemini-chat-completions-non-streaming).
+
+Response adapters and exporters are separate concerns. Exporters should target
+signals and transport protocols rather than require one implementation per
+cloud brand. For example, Azure Event Hubs' Kafka endpoint may be used with the
+Kafka exporter once it supports LLM signal types; a direct Cosmos DB exporter
+is only needed if direct writes to Cosmos DB become a requirement.
 
 ## Integration with the registry
 

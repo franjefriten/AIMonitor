@@ -110,17 +110,12 @@ class SDKHealthStatus(str, Enum):
     DOWN = "down"
     EMPTY = "empty"
 
-# LLM
 
 class Provider(str, Enum):
-    """
-    Providers for LLM.
-    - openai
-    - anthropic
-    """
     OPENAI = "openai"
     ANTHROPIC = "anthropic"
     UNKNOWN = "unknown"
+
 
 ## EVENTS
 
@@ -139,8 +134,19 @@ class BaseSignal(BaseModel):
     @classmethod
     def _ensure_id_with_signal_prefix(cls, data):
         if isinstance(data, dict) and not data.get("id"):
-            event_type = data.get("event_type", SignalType.MCPTOOL)
-            data["id"] = f"{event_type.value}-{uuid4()}"
+            event_type = data.get("event_type")
+            if event_type is None:
+                event_type_field = cls.model_fields.get("event_type")
+                event_type = (
+                    event_type_field.default
+                    if event_type_field is not None
+                    else SignalType.MCPTOOL
+                )
+            if isinstance(event_type, Enum):
+                event_type = event_type.value
+            if not isinstance(event_type, str):
+                event_type = SignalType.MCPTOOL.value
+            data["id"] = f"{event_type}-{uuid4()}"
         return data
 
     @classmethod
@@ -260,24 +266,40 @@ class SDKHealthCheckSnapshot(InnerEvent):
 
 class LLMEvent(BaseSignal):
     event_type: SignalType = Field(default=SignalType.LLM_CALL)
-    provider: Provider = Field(default=Provider.UNKNOWN, description="Provider name, such as `openai` or `anthropic`")
+    provider: str = Field(default=Provider.UNKNOWN.value, description="Provider name, such as `openai` or `anthropic`")
     model: str = Field(default="", description="Model identifier reported or selcted by the caller")
-    input_tokens: int = Field(default=0, description="Number of input or prompt token")
-    output_tokens: int = Field(default=0, description="Number of output or completion tokens")
-    total_tokens: int = Field(default=0, description="Total tokens consumed by the call")
+    input_tokens: int | None = Field(default=None, ge=0, strict=True, description="Number of input or prompt tokens")
+    output_tokens: int | None = Field(default=None, ge=0, strict=True, description="Number of output or completion tokens")
+    total_tokens: int | None = Field(default=None, ge=0, strict=True, description="Total tokens consumed by the call")
     status: Status = Field(default=Status.UNKNOWN, description="Call result: `success`, `error`, `failure`, `warning`")
     operation: str = Field(default="", description="Logical operation, such as `chat_completion`, `response` or `embedding`")
-    latency_seconds: float = Field(default=0.0, description="End-to-end call duration in seconds")
+    latency_seconds: float = Field(default=0.0, ge=0, description="End-to-end call duration in seconds")
+    cached_input_tokens: int | None = Field(default=None, ge=0, strict=True)
+    reasoning_output_tokens: int | None = Field(default=None, ge=0, strict=True)
+    finish_reason: str | None = None
+    provider_request_id: str | None = None
+    cost_usd: float | None = Field(default=None, ge=0)
+    credential_hint: str | None = None
+    resource_hint: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_token_totals(self):
+        if (
+            self.total_tokens is None
+            and self.input_tokens is not None
+            and self.output_tokens is not None
+        ):
+            self.total_tokens = self.input_tokens + self.output_tokens
+        elif (
+            self.total_tokens is not None
+            and self.input_tokens is not None
+            and self.output_tokens is not None
+            and self.total_tokens != self.input_tokens + self.output_tokens
+        ):
+            raise ValueError("total_tokens must equal input_tokens + output_tokens")
+        return self
 
 
-class LLMStreamingEvent(BaseSignal):
-    event_type: SignalType = Field(default=SignalType.LLM_CALL)
-    provider: Provider = Field(default=Provider.UNKNOWN, description="Provider name, such as `openai` or `anthropic`")
-    model: str = Field(default="", description="Model identifier reported or selcted by the caller")
-    input_tokens: int = Field(default=0, description="Number of input or prompt token")
-    output_tokens: int = Field(default=0, description="Number of output or completion tokens")
-    total_tokens: int = Field(default=0, description="Total tokens consumed by the call")
-    status: Status = Field(default=Status.UNKNOWN, description="Call result: `success`, `error`, `failure`, `warning`")
-    operation: str = Field(default="", description="Logical operation, such as `chat_completion`, `response` or `embedding`")
-    latency_seconds: float = Field(default=0.0, description="End-to-end call duration in seconds")
-    trace_id: str = Field(default="", description="id that identifies chunks of the same call")
+class LLMStreamingEvent(LLMEvent):
+    event_type: SignalType = Field(default=SignalType.LLM_STREAMING_CALL)
+    trace_id: str = Field(default_factory=lambda: str(uuid4()), description="ID that identifies chunks of the same call")
