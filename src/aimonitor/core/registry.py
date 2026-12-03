@@ -20,28 +20,14 @@ from datetime import datetime, timezone
 from aimonitor.utils.logger import logger
 
 class ExporterRegistry:
-    _instance = None
-
-    def __new__(cls, *args, **kwargs):
-        if cls._instance is None:
-            cls._instance = super().__new__(cls)
-        return cls._instance
-
     def __init__(self, batch_size: int = 10, flush_delta: float = 1.0, num_workers: int = 5):
-        if not hasattr(self, "_exporters"):
-            self._exporters: List[ProtocolExporter] = []
-        if not hasattr(self, "_workers"):
-            self._workers: List[asyncio.Task] = []
-        if not hasattr(self, "_queue"):
-            self._queue: asyncio.Queue | None = None
-        if not hasattr(self, "_loop"):
-            self._loop = None
-        if not hasattr(self, "_healthcheck_worker"):
-            self._healthcheck_worker: asyncio.Task | None = None
-        if not hasattr(self, "_exporter_locks"):
-            self._exporter_locks: dict[int, asyncio.Lock] = {}
-        if not hasattr(self, "_health_keys"):
-            self._health_keys: dict[int, str] = {}
+        self._exporters: List[ProtocolExporter] = []
+        self._workers: List[asyncio.Task] = []
+        self._queue: asyncio.Queue | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._healthcheck_worker: asyncio.Task | None = None
+        self._exporter_locks: dict[int, asyncio.Lock] = {}
+        self._health_keys: dict[int, str] = {}
 
         self._num_workers = num_workers
         self.batch_size = batch_size
@@ -53,7 +39,7 @@ class ExporterRegistry:
         self._healthcheck_retry_policy = settings.health.healthcheck_retry_policy
         self._healthcheck_recovery_timeout = settings.health.healthcheck_recovery_timeout
         self._health = SDKHealthCheckSnapshot(
-            status=SDKHealthStatus.STARTING,
+            status=SDKHealthStatus.EMPTY,
             summary={
                 "total_exporters": 0,
                 "healthy_count": 0,
@@ -347,19 +333,12 @@ class ExporterRegistry:
             await asyncio.sleep(self._healthcheck_interval)
 
     def _ensure_runtime_loop(self, loop: asyncio.AbstractEventLoop) -> bool:
-        healthcheck_worker = self._healthcheck_worker
-        if healthcheck_worker is not None and healthcheck_worker.get_loop() is not loop:
-            worker_loop = healthcheck_worker.get_loop()
-            if healthcheck_worker.done() or worker_loop.is_closed():
-                self._healthcheck_worker = None
-            else:
-                logger.error("Exporter registry is still active on a different event loop.")
-                return False
-
         if self._loop is not None and self._loop is not loop:
-            self._workers = []
-            self._queue = None
-            self._exporter_locks = {}
+            logger.error(
+                "Exporter registry instance is bound to a different event loop; "
+                "create a separate registry for this loop."
+            )
+            return False
 
         self._loop = loop
         return True
@@ -520,6 +499,11 @@ class ExporterRegistry:
                         self._record_export_result(exporter, success=False, message=str(exc))
 
     async def shutdown(self):
+        if not self._ensure_runtime_loop(asyncio.get_running_loop()):
+            raise RuntimeError(
+                "Exporter registry cannot be shut down from a different event loop."
+            )
+
         if self._queue is not None:
             await self._queue.join()
 
@@ -575,5 +559,5 @@ class ExporterRegistry:
         return self._health.model_copy(deep=True)
     
 
-# Global singleton instance of the ExporterRegistry
+# Global runtime registry instance.
 registry = ExporterRegistry()

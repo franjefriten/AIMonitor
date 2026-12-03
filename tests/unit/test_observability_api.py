@@ -2,6 +2,7 @@ import asyncio
 
 import pytest
 
+import aimonitor.sdk.native.observability as observability_module
 from aimonitor.core.event import SignalType
 from aimonitor.sdk.native.observability import monitor
 from aimonitor.exporters.base import BaseExporter
@@ -10,7 +11,7 @@ from aimonitor.utils.logger import logger
 
 
 @pytest.mark.asyncio
-async def test_observability_api_emits_event_log_and_metric_signals():
+async def test_observability_api_emits_event_log_and_metric_signals(monkeypatch):
     captured = []
 
     class SpyExporter(BaseExporter):
@@ -29,6 +30,7 @@ async def test_observability_api_emits_event_log_and_metric_signals():
     registry = ExporterRegistry(batch_size=3, flush_delta=0.1, num_workers=1)
     registry._exporters = []
     registry.register(exporter=SpyExporter())
+    monkeypatch.setattr(observability_module, "registry", registry)
 
     await monitor.emit_tool_execution_event("sample_tool", args={"name": "Ada"}, result={"ok": True})
     await monitor.log("hello from api", level="info", source="tests", environment="DEV")

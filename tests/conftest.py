@@ -1,38 +1,36 @@
-import asyncio
+import importlib
 import random
+import sys
 from datetime import datetime, timezone
 from aimonitor.core.event import MCPEvent , SpanEvent
-import pytest_asyncio
+import pytest
 
 from aimonitor.configs.config import get_settings
-from aimonitor.core.registry import registry
+from aimonitor.core.registry import ExporterRegistry
 
 
-_REGISTRY_RESET_TIMEOUT_SECONDS = 30
-
-
-async def _reset_registry(phase: str) -> None:
-    try:
-        await asyncio.wait_for(
-            registry.reset(),
-            timeout=_REGISTRY_RESET_TIMEOUT_SECONDS,
-        )
-    except asyncio.TimeoutError as exc:
-        raise TimeoutError(
-            f"Timed out resetting runtime singletons {phase} after "
-            f"{_REGISTRY_RESET_TIMEOUT_SECONDS} seconds."
-        ) from exc
-
-
-@pytest_asyncio.fixture(autouse=True)
-async def reset_runtime_singletons():
-    """Start each test with a clean registry and settings singleton."""
-    await _reset_registry("before the test")
+@pytest.fixture(autouse=True)
+def isolate_runtime_instances(monkeypatch, request):
+    """Give each test an independent runtime registry and clean settings."""
     get_settings().reset()
-    try:
-        yield
-    finally:
-        await _reset_registry("after the test")
+    registry_module = importlib.import_module("aimonitor.core.registry")
+    previous_registry = registry_module.registry
+    test_registry = ExporterRegistry()
+    monkeypatch.setattr(registry_module, "registry", test_registry)
+
+    for module_name in (
+        "aimonitor.bootstrap",
+        "aimonitor.sdk.native.observability",
+    ):
+        module = sys.modules.get(module_name)
+        if module is not None and getattr(module, "registry", None) is previous_registry:
+            monkeypatch.setattr(module, "registry", test_registry)
+
+    if getattr(request.module, "registry", None) is previous_registry:
+        monkeypatch.setattr(request.module, "registry", test_registry)
+
+    yield
+    get_settings().reset()
 
 
 def _generate_mcp_event():
