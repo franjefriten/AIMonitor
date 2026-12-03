@@ -1,10 +1,17 @@
-from pydantic import BaseModel, Field, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, Optional, get_args
 from uuid import uuid4
 import socket
 from aimonitor.configs.config import get_settings
+from aimonitor.utils.security import redact_sensitive_data
 from datetime import datetime
 
 settings = get_settings()
@@ -330,3 +337,12 @@ class ToolEvent(BaseSignal):
     )
     input_schema: dict[str, Any] | None = None
     output_schema: dict[str, Any] | None = None
+
+    @field_validator("arguments", "metadata", mode="before")
+    @classmethod
+    def _redact_sensitive_payloads(cls, value: Any) -> Any:
+        return redact_sensitive_data(value) if isinstance(value, dict) else value
+
+    @field_serializer("arguments", "metadata")
+    def _serialize_redacted_payloads(self, value: Any) -> Any:
+        return redact_sensitive_data(value) if isinstance(value, dict) else value

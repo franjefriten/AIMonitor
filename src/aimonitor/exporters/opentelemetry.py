@@ -32,6 +32,7 @@ from aimonitor.core.exceptions import (
 )
 from aimonitor.exporters.base import BaseExporter
 from aimonitor.utils.logger import logger
+from aimonitor.utils.security import redact_sensitive_data
 
 
 _PENDING_SPAN_TTL_SECONDS = 300
@@ -297,7 +298,13 @@ class OpenTelemetryExporter(BaseExporter):
                 span.set_attribute("tool.status", event.status.value)
                 span.set_attribute(
                     "tool.arguments",
-                    json.dumps(event.arguments, separators=(",", ":"), sort_keys=True),
+                    json.dumps(
+                        redact_sensitive_data(event.arguments)
+                        if event.arguments is not None
+                        else None,
+                        separators=(",", ":"),
+                        sort_keys=True,
+                    ),
                 )
                 if event.tool_call_id:
                     span.set_attribute("tool.call.id", event.tool_call_id)

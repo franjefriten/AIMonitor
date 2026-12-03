@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import json
 
 import pytest
 from pydantic import ValidationError
@@ -77,6 +78,30 @@ def test_llm_events_validate_usage_and_have_signal_specific_ids():
         LLMEvent(input_tokens=-1)
     with pytest.raises(ValidationError):
         LLMEvent(input_tokens=12, output_tokens=5, total_tokens=18)
+
+
+def test_tool_event_redacts_sensitive_arguments_during_creation_and_serialization():
+    event = ToolEvent(
+        llm_call_id="llm-call",
+        tool_name="lookup",
+        arguments={
+            "api_key": "initial-secret",
+            "nested": [{"password": "nested-secret"}],
+        },
+        metadata={"access_token": "metadata-secret"},
+    )
+
+    assert event.arguments == {
+        "api_key": "********",
+        "nested": [{"password": "********"}],
+    }
+    assert event.metadata == {"access_token": "********"}
+
+    assert event.arguments is not None
+    event.arguments["token"] = "mutated-secret"
+    assert event.model_dump()["arguments"]["token"] == "********"
+    serialized = json.loads(event.model_dump_json())
+    assert serialized["arguments"]["token"] == "********"
 
 
 def test_installed_sdk_response_classes_are_detected_without_type_alias_checks():

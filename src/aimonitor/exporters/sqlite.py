@@ -116,7 +116,11 @@ class SQLiteExporter(BaseDatabaseExporter):
             placeholders = ", ".join(["?" for _ in field_names])
             rows = []
             for event in events:
-                row = [self._serialize_value(getattr(event, field)) for field in field_names]
+                serialized_event = event.model_dump()
+                row = [
+                    self._serialize_value(serialized_event[field])
+                    for field in field_names
+                ]
                 rows.append(tuple(row))
             await self.client.executemany(
                 f"INSERT OR REPLACE INTO {table_name} ({columns}) VALUES ({placeholders})",

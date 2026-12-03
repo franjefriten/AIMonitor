@@ -142,6 +142,14 @@ async def test_tool_events_write_to_sqlite():
     except ImportError:
         pytest.skip("aiosqlite is not installed, skipping SQLiteExporter test.")
     sqlite_exporter = SQLiteExporter(dsn=":memory:", table_name="aimonitor")
+    tool_event = ToolEvent(
+        llm_call_id="llm-call",
+        tool_name="lookup",
+        tool_call_id="tool-call",
+        arguments={"query": "AIMonitor"},
+    )
+    assert tool_event.arguments is not None
+    tool_event.arguments["api_key"] = "mutated-secret"
     await sqlite_exporter.connect()
     try:
         await sqlite_exporter.export(
@@ -153,12 +161,7 @@ async def test_tool_events_write_to_sqlite():
                     input_tokens=2,
                     output_tokens=3,
                 ),
-                ToolEvent(
-                    llm_call_id="llm-call",
-                    tool_name="lookup",
-                    tool_call_id="tool-call",
-                    arguments={"query": "AIMonitor"},
-                ),
+                tool_event,
             ]
         )
         async with sqlite_exporter.client.execute(
@@ -170,7 +173,7 @@ async def test_tool_events_write_to_sqlite():
             "llm-call",
             "lookup",
             "tool-call",
-            '{"query": "AIMonitor"}',
+            '{"query": "AIMonitor", "api_key": "********"}',
         )
         async with sqlite_exporter.client.execute(
             "SELECT provider, model, input_tokens, output_tokens "
