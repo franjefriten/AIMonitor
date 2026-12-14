@@ -62,7 +62,7 @@ registry.register(exporter)
 # Query events later
 import aiosqlite
 async with aiosqlite.connect("./aimonitor.sqlite") as db:
-    async with db.execute("SELECT * FROM aimonitor_event") as cursor:
+    async with db.execute("SELECT * FROM aimonitor_mcp_tool") as cursor:
         events = await cursor.fetchall()
         print(f"Total events: {len(events)}")
 ```

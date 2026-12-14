@@ -31,7 +31,22 @@ async def initialize_monitor(config_path: str | Path | None = None) -> AIMonitor
     exporters = []
 
     if settings.exporters.sqlite.enabled and settings.exporters.sqlite.uri is not None:
-        exporters.append(SQLiteExporter(settings.exporters.sqlite.uri.as_uri()))
+        exporters.append(
+            SQLiteExporter(
+                settings.exporters.sqlite.uri,
+                table_names={
+                    SignalType.MCPTOOL: settings.exporters.sqlite.tables.mcp_tool,
+                    SignalType.TOOL_CALL: settings.exporters.sqlite.tables.tool_call,
+                    SignalType.LLM_CALL: settings.exporters.sqlite.tables.llm_call,
+                    SignalType.LLM_STREAMING_CALL: (
+                        settings.exporters.sqlite.tables.llm_streaming_call
+                    ),
+                    SignalType.LOG: settings.exporters.sqlite.tables.log,
+                    SignalType.METRIC: settings.exporters.sqlite.tables.metric,
+                    SignalType.SPAN: settings.exporters.sqlite.tables.span,
+                },
+            )
+        )
 
     if settings.exporters.kafka.enabled and settings.exporters.kafka.bootstrap_servers:
         kafka_settings = settings.get_kafka_config()

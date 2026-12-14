@@ -21,6 +21,7 @@ from pathlib import Path
 
 from aimonitor.core.event import BaseSignal, SignalType
 from aimonitor.configs.config import get_settings
+from aimonitor.utils.logger import logger
 
 settings = get_settings()
 
@@ -148,8 +149,15 @@ class BaseDatabaseExporter(BaseExporter):
         pass
 
     async def connect(self) -> None:
-        await self._open_connection()
-        await self._create_table_if_not_exists()
+        try:
+            await self._open_connection()
+            await self._create_table_if_not_exists()
+        except Exception:
+            try:
+                await self.close()
+            except Exception:
+                logger.exception("Failed to clean up database exporter after connection failure.")
+            raise
     
     @abstractmethod
     async def close(self) -> None:

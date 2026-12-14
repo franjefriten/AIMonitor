@@ -246,11 +246,20 @@ Example output shape:
 
 ```python
 from aimonitor.exporters.sqlite import SQLiteExporter
+from aimonitor.core.event import SignalType
 from aimonitor.core.registry import registry
 
 exporter = SQLiteExporter(
     dsn="./aimonitor.sqlite",
-    table_name="aimonitor",
+    table_names={
+        SignalType.MCPTOOL: "application_mcp_tools",
+        SignalType.TOOL_CALL: "application_tool_calls",
+        SignalType.LLM_CALL: "application_llm_calls",
+        SignalType.LLM_STREAMING_CALL: "application_llm_streams",
+        SignalType.LOG: "application_logs",
+        SignalType.METRIC: "application_metrics",
+        SignalType.SPAN: "application_spans",
+    },
 )
 await exporter.connect()
 registry.register(exporter)
@@ -269,19 +278,27 @@ exporters:
   sqlite:
     enabled: true
     uri: "./aimonitor.sqlite"
+    tables:
+      mcp_tool: "application_mcp_tools"
+      tool_call: "application_tool_calls"
+      llm_call: "application_llm_calls"
+      llm_streaming_call: "application_llm_streams"
+      log: "application_logs"
+      metric: "application_metrics"
+      span: "application_spans"
 ```
 
 ### Contract
 
-- Supports event, log, metric, and span signals.
-- Creates one table per supported signal model, for example `aimonitor_event`, `aimonitor_log`, `aimonitor_metric`, and `aimonitor_span`.
+- Supports MCP tool, tool call, LLM call, streaming LLM call, log, metric, and span signals.
+- Creates one table per supported signal model. Names are configurable under `exporters.sqlite.tables`; defaults follow the `aimonitor_<signal>` pattern, such as `aimonitor_mcp_tool` and `aimonitor_llm_streaming_call`.
 - Enables SQLite WAL journal mode.
-- Uses `INSERT OR REPLACE` for one primary-keyed batch per table.
+- Uses `ON CONFLICT(id) DO UPDATE` for primary-key conflicts.
 - Commits after each export batch.
 - Converts Python `datetime`, `Enum`, dictionaries, and lists into storage-compatible values.
 - Requires `connect()` before export.
 
-The field list and primary-key shape follow each Pydantic signal model.
+The field list and primary-key shape follow each Pydantic signal model. SQLAlchemy Core quotes table and column identifiers; exported values are bound parameters.
 Changing the signal model after rows already exist requires an explicit migration strategy.
 
 ### Health and recovery
@@ -289,8 +306,8 @@ Changing the signal model after rows already exist requires an explicit migratio
 Health executes `SELECT 1`.
 It returns `False` if the query fails.
 
-Recovery attempts to open a new connection when no client exists.
-If a connection is present but broken, close and reconnect explicitly before retrying export:
+Recovery disposes the current engine, reopens the connection, and verifies that the tables can be initialized.
+The registry performs its health check separately after recovery.
 
 ```python
 await exporter.close()

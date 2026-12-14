@@ -7,7 +7,7 @@ from pydantic import (
 )
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Dict, Optional, get_args
+from typing import Any, Dict, Optional
 from uuid import uuid4
 import socket
 from aimonitor.configs.config import get_settings
@@ -158,46 +158,6 @@ class BaseSignal(BaseModel):
                 event_type = SignalType.MCPTOOL.value
             data["id"] = f"{event_type}-{uuid4()}"
         return data
-
-    @classmethod
-    def as_sqlite_table(cls, table_name: str = "signal") -> str:
-        vars = cls.model_fields
-        columns = ["    id TEXT PRIMARY KEY"]
-        for var_name, var_metadata in vars.items():
-            if var_name == "id":
-                continue
-            var_type = var_metadata.annotation
-            sql_type = _MAP_SQLITE_TYPING.get(var_type)
-            if sql_type is None:
-                sql_type = next(
-                    (
-                        _MAP_SQLITE_TYPING[argument]
-                        for argument in get_args(var_type)
-                        if argument in _MAP_SQLITE_TYPING
-                    ),
-                    "TEXT",
-                )
-            columns.append(f"    {var_name} {sql_type}")
-        query = ",\n".join(columns)
-        return f"""
-            CREATE TABLE IF NOT EXISTS {table_name} (
-{query}
-            );
-        """
-
-_STATUS_SQL_VALUES = ", ".join(f"'{status.value}'" for status in Status)
-
-_MAP_SQLITE_TYPING = {
-    str: "TEXT",
-    int: "INTEGER",
-    float: "REAL",
-    datetime: "NUMERIC",
-    Status: f"TEXT CHECK (status IN ({_STATUS_SQL_VALUES}))",
-    Any: "BLOB",
-    dict: "BLOB"
-}
-
-# MCP Tools
 
 class MCPEvent(BaseSignal):
     """

@@ -6,8 +6,10 @@ import pytest
 
 from aimonitor.bootstrap import initialize_monitor, shutdown_monitor
 from aimonitor.configs.config import AIMonitorSettings, get_settings
+from aimonitor.core.event import SignalType
 from aimonitor.core.registry import registry
 from aimonitor.exporters.base import BaseExporter
+from aimonitor.exporters.sqlite import SQLiteExporter
 
 
 @pytest.fixture(autouse=True)
@@ -207,6 +209,83 @@ exporters:
     assert settings.exporters.kafka.producer.max_workers == 12
 
     await registry.shutdown()
+
+
+def test_sqlite_table_names_load_from_nested_environment(monkeypatch):
+    monkeypatch.setenv(
+        "AIMONITOR__EXPORTERS__SQLITE__TABLES__LLM_CALL",
+        "custom_llm_calls",
+    )
+
+    settings = AIMonitorSettings()
+
+    assert settings.exporters.sqlite.tables.llm_call == "custom_llm_calls"
+    assert settings.exporters.sqlite.tables.mcp_tool == "aimonitor_mcp_tool"
+    assert settings.exporters.sqlite.tables.log == "aimonitor_log"
+
+
+def test_sqlite_table_names_must_be_unique():
+    with pytest.raises(ValueError, match="must be unique"):
+        AIMonitorSettings.model_validate(
+            {
+                "exporters": {
+                    "sqlite": {
+                        "tables": {
+                            "mcp_tool": "signals",
+                            "log": "signals",
+                        }
+                    }
+                }
+            }
+        )
+
+
+@pytest.mark.asyncio
+async def test_initialize_monitor_passes_sqlite_table_names_from_config(tmp_path):
+    config_path = tmp_path / "sqlite_config.json"
+    database_path = tmp_path / "configured.sqlite"
+    config_path.write_text(
+        json.dumps(
+            {
+                "exporters": {
+                    "sqlite": {
+                        "enabled": True,
+                        "uri": str(database_path),
+                        "tables": {
+                            "mcp_tool": "custom_mcp_tools",
+                            "tool_call": "custom_tool_calls",
+                            "llm_call": "custom_llm_calls",
+                            "llm_streaming_call": "custom_llm_streams",
+                            "log": "custom_logs",
+                            "metric": "custom_metrics",
+                            "span": "custom_spans",
+                        },
+                    }
+                }
+            }
+        )
+    )
+
+    try:
+        settings = await initialize_monitor(config_path)
+        exporter = next(
+            exporter
+            for exporter in registry.exporters
+            if isinstance(exporter, SQLiteExporter)
+        )
+
+        assert exporter.dsn == settings.exporters.sqlite.uri
+        assert exporter.table_names == {
+            SignalType.MCPTOOL: "custom_mcp_tools",
+            SignalType.TOOL_CALL: "custom_tool_calls",
+            SignalType.LLM_CALL: "custom_llm_calls",
+            SignalType.LLM_STREAMING_CALL: "custom_llm_streams",
+            SignalType.LOG: "custom_logs",
+            SignalType.METRIC: "custom_metrics",
+            SignalType.SPAN: "custom_spans",
+        }
+    finally:
+        await shutdown_monitor()
 
 
 @pytest.mark.asyncio

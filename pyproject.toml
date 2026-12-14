@@ -32,6 +32,7 @@ opentelemetry = [
 ]
 sqlite = [
     "aiosqlite>=0.21.0",
+    "sqlalchemy[asyncio]>=2.0",
 ]
 prometheus = [
     "prometheus-client>=0.20.0",

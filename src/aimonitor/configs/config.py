@@ -432,12 +432,48 @@ class FileExporterSettings(ConfigModel):
     )
 
 
+class SQLiteTableSettings(ConfigModel):
+    mcp_tool: str = Field(
+        default="aimonitor_mcp_tool",
+        validation_alias=AliasChoices("mcp_tool", "event"),
+    )
+    tool_call: str = "aimonitor_tool_call"
+    llm_call: str = "aimonitor_llm_call"
+    llm_streaming_call: str = "aimonitor_llm_streaming_call"
+    log: str = "aimonitor_log"
+    metric: str = "aimonitor_metric"
+    span: str = "aimonitor_span"
+
+    @field_validator("*")
+    @classmethod
+    def validate_table_name(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("SQLite table names must not be empty.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_unique_table_names(self) -> "SQLiteTableSettings":
+        names = [
+            self.mcp_tool,
+            self.tool_call,
+            self.llm_call,
+            self.llm_streaming_call,
+            self.log,
+            self.metric,
+            self.span,
+        ]
+        if len({name.lower() for name in names}) != len(names):
+            raise ValueError("SQLite table names must be unique.")
+        return self
+
+
 class SQLiteExporterSettings(ConfigModel):
     enabled: bool = False
     uri: Optional[Path] = Field(
         default=None,
         validation_alias=AliasChoices("uri", *_SQLITE_URI_ALIASES),
     )
+    tables: SQLiteTableSettings = Field(default_factory=SQLiteTableSettings)
 
 
 class OpenTelemetrySignalsSettings(ConfigModel):
