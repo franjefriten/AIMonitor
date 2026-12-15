@@ -9,8 +9,13 @@ on:
 jobs:
     test:
         if: github.event.created == true && github.event.deleted == false
-        name: Run tests
+        name: Run tests (${{ matrix.python-version }}, ${{ matrix.dependency-set }})
         runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                python-version: ['3.10', '3.11', '3.12', '3.13', '3.14']
+                dependency-set: [minimum, latest]
         steps:
             - name: Checkout code
               uses: actions/checkout@v4
@@ -18,12 +23,18 @@ jobs:
             - name: Set up Python and .python-version file
               uses: actions/setup-python@v5
               with:
-                python-version-file: '.python-version'
+                python-version: ${{ matrix.python-version }}
 
-            - name: Install dependencies
+            - name: Install optional dependencies (${{ matrix.dependency-set }})
+              env:
+                  DEPENDENCY_SET: ${{ matrix.dependency-set }}
               run: |
                   python -m pip install --upgrade pip setuptools wheel uv build twine
-                  python -m pip install -e ".[opentelemetry,sqlite,kafka,prometheus]"
+                  if [ "$DEPENDENCY_SET" = "minimum" ]; then
+                    python -m pip install -c .github/constraints/minimum-optional-dependencies.txt -e ".[opentelemetry,sqlite,kafka,prometheus]"
+                  else
+                    python -m pip install -e ".[opentelemetry,sqlite,kafka,prometheus]"
+                  fi
 
             - name: Run unit tests
               run: |
