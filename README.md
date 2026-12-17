@@ -1,4 +1,4 @@
-🔍 AIMonitor
+# 🔍 AIMonitor (v0)
 
 > A lightweight, modular observability toolkit for MCP (Multi-Channel Processing) workflows
 
@@ -7,6 +7,14 @@
 [![Tests](https://github.com/franjefriten/AIMonitor/actions/workflows/python-tests.yml/badge.svg)](https://github.com/franjefriten/AIMonitor/actions)
 
 AIMonitor tracks tool execution, exports monitoring events, and supports **OpenTelemetry** integration alongside file, SQLite, and Prometheus backends.
+
+## ⚠️ Warning
+
+**AIMonitor** is a personal project created by @franjefriten to address a key challenge in modern AI agents: the lack of observability.
+
+This library is still in its `0.x` phase, maintained by a sole developer, and has **not** been tested at scale in production environments (only on small development setups). Breaking changes may occur, and the author assumes no liability for bugs or issues affecting production projects that use it.
+
+You are encouraged to review the source code and documentation to evaluate whether AIMonitor fits your needs. If you find a bug or run into any issues, please open an issue in the repository.
 
 ## ✨ Features
 
