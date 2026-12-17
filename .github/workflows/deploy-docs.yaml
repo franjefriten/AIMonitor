@@ -22,9 +22,7 @@ concurrency:
 jobs:
     build:
         runs-on: ubuntu-latest
-        name: Deploy docs/ in docpage
-        permissions:
-            contents: write
+        name: Build MkDocs site
         steps:
             - name: Checkout code
               uses: actions/checkout@v4
@@ -41,10 +39,12 @@ jobs:
             
             - name: Upload artifact
               uses: actions/upload-pages-artifact@v3
+              with:
+                path: site
     deploy:
         environment:
             name: github-pages
-            url: ${{ steps.deploy.outputs.page_url }}
+            url: ${{ steps.deployment.outputs.page_url }}
         runs-on: ubuntu-latest
         name: Deploy to Github Pages
         needs: build
