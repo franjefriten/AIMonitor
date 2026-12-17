@@ -19,6 +19,20 @@ dependencies = [
 requires-python = ">=3.10, <3.15"
 readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE*"]
+keywords = ["mcp", "observability", "monitoring", "ai", "sdk", "llm", "token", "monitor", "telemetry"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.urls]
+Homepage = "https://github.com/franjefriten/AIMonitor"
+Documentation = "https://franjefriten.github.io/AIMonitor/"
+Repository = "https://github.com/franjefriten/AIMonitor"
+Issues = "https://github.com/franjefriten/AIMonitor/issues"
 
 [project.optional-dependencies]
 # Integrations for certain exporters
@@ -69,7 +83,6 @@ dev = [
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
     "pytest-timeout==2.4.0",
-    "openai>=1.66.0,<4.0.0",
-    "anthropic>=1.0.0,<3.0.0",
+    "mkdocs-material>=9.7.7",
 ]
 
