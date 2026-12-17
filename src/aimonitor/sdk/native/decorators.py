@@ -12,7 +12,6 @@ from aimonitor.utils.context import _trace_context
 from aimonitor.core.trace import Trace, SpanEvent
 from aimonitor.core.event import LogStatus, MetricType
 
-
 settings = get_settings()
 
 def monitor_tool(
@@ -178,7 +177,7 @@ async def record_log(
     )
 
 
-def track_tool_call_event(func: Callable) -> Callable: 
+def track_tool_call_event(func: Callable) -> Callable | None: 
     """
     Decorator used to monitor general tools executed by agents. Must be used as a wrapper
     around the mcp tool, completely agonostic to the underlying sdk.
