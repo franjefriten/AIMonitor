@@ -1,0 +1,28 @@
+site_name: AIMonitor SDK
+site_description: Modular, async-first observability toolkit for MCP workflows, AI-LLM token usage and tool calls
+repo_url: https://github.com/franjefriten/AIMonitor/
+repo_name: https://github.com/franjefriten/AIMonitor/
+
+theme:
+    name: material
+    palette:
+        - scheme: default
+          primary: indigo
+          toggle:
+            icon: material/brightness-7
+            name: Switch to dark mode
+        - scheme: slate
+          primary: indigo
+          toggle:
+            icon: material/brightness-4
+            name: Switch to light mode
+
+nav:
+  - Home: README.md
+  - Installation: docs/installation.md
+  - Usage Guide: docs/usage.md
+  - Architecture: docs/architecture.md
+  - Exporters: docs/exporters.md
+  - Healthchecks: docs/healthchecks.md
+  - Examples: docs/examples.md
+  - Contributing: docs/CONTRIBUTING.md
