@@ -18,10 +18,12 @@ Split the config into logical sections instead of keeping everything at the top 
   - environment
   - logger level
   - general module behavior
-- `TelemetrySettings`
-  - `enabled`
+- `HealthSettings`
   - `healthcheck_enabled`
   - `healthcheck_interval`
+  - `healthcheck_timeout`
+  - `healthcheck_retry_policy`
+  - `healthcheck_recovery_timeout`
 - `KafkaProducerSettings`
   - `acks`
   - `batch_size`

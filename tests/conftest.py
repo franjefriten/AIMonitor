@@ -1,21 +1,36 @@
+import importlib
 import random
+import sys
 from datetime import datetime, timezone
 from aimonitor.core.event import MCPEvent , SpanEvent
-import pytest_asyncio
+import pytest
 
 from aimonitor.configs.config import get_settings
-from aimonitor.core.registry import registry
-from aimonitor.telemetry.api import telemetry_producer
+from aimonitor.core.registry import ExporterRegistry
 
 
-@pytest_asyncio.fixture(autouse=True)
-async def reset_runtime_singletons():
-    """Start each test with a clean registry, settings singleton, and telemetry manager."""
-    await registry.reset()
+@pytest.fixture(autouse=True)
+def isolate_runtime_instances(monkeypatch, request):
+    """Give each test an independent runtime registry and clean settings."""
     get_settings().reset()
-    telemetry_producer.reset()
+    registry_module = importlib.import_module("aimonitor.core.registry")
+    previous_registry = registry_module.registry
+    test_registry = ExporterRegistry()
+    monkeypatch.setattr(registry_module, "registry", test_registry)
+
+    for module_name in (
+        "aimonitor.bootstrap",
+        "aimonitor.sdk.native.observability",
+    ):
+        module = sys.modules.get(module_name)
+        if module is not None and getattr(module, "registry", None) is previous_registry:
+            monkeypatch.setattr(module, "registry", test_registry)
+
+    if getattr(request.module, "registry", None) is previous_registry:
+        monkeypatch.setattr(request.module, "registry", test_registry)
+
     yield
-    await registry.reset()
+    get_settings().reset()
 
 
 def _generate_mcp_event():

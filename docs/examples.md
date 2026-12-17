@@ -12,7 +12,7 @@ Practical examples demonstrating AIMonitor features.
 Monitor an async function with the `@monitor_tool` decorator:
 
 ```python
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 import asyncio
 
 @monitor_tool
@@ -62,7 +62,7 @@ registry.register(exporter)
 # Query events later
 import aiosqlite
 async with aiosqlite.connect("./aimonitor.sqlite") as db:
-    async with db.execute("SELECT * FROM aimonitor_event") as cursor:
+    async with db.execute("SELECT * FROM aimonitor_mcp_tool") as cursor:
         events = await cursor.fetchall()
         print(f"Total events: {len(events)}")
 ```
@@ -139,7 +139,7 @@ registry.register(prom_exp)
 Tool arguments containing sensitive keys are automatically redacted:
 
 ```python
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 
 @monitor_tool
 async def authenticate(username: str, password: str, api_key: str):
@@ -157,34 +157,20 @@ Customize sensitive keys:
 from aimonitor.configs.config import get_settings
 
 settings = get_settings()
-settings.sensitive_keys.add("custom_secret")
+settings.security.sensitive_keys.add("custom_secret")
 ```
 
-## Internal SDK telemetry
+## SDK health
 
-Enable AIMonitor's own observability (separate from event export):
+Readiness is derived from the registry's exporter health snapshot. AIMonitor
+does not send internal healthcheck signals to a separate OpenTelemetry provider.
 
 ```python
-from aimonitor.telemetry.api import (
-    configure_internal_telemetry,
-    get_sdk_readiness,
-    get_telemetry_status,
-)
+from aimonitor.sdk import get_process_liveness, get_sdk_readiness
 
-# Enable internal traces
-producer = configure_internal_telemetry(
-    enabled=True,
-    service_name="aimonitor-sdk"
-)
-
-# The producer emits spans and metrics to the configured OTel provider.
-
-# Consumers query local provider availability and SDK health snapshots.
-telemetry_status = get_telemetry_status()
-sdk_readiness = await get_sdk_readiness()
+liveness = await get_process_liveness()
+readiness = await get_sdk_readiness()
 ```
-
-The SDK does not query traces or metrics from an external OpenTelemetry backend. Use the backend-specific client or HTTP API for that operation.
 
 ## Webhook export
 
@@ -213,7 +199,7 @@ from aimonitor.exporters.kafka import KafkaExporter
 from aimonitor.core.registry import registry
 
 exporter = KafkaExporter(
-    topic="aimonitor-events",
+    topic="aimonitor-mcptools",
     kafka_configs={
         "bootstrap.servers": "localhost:9092",
         "group.id": "aimonitor-group"
@@ -230,7 +216,7 @@ await exporter.close()
 Tools can emit error events:
 
 ```python
-from aimonitor.core.decorators import monitor_tool
+from aimonitor.sdk.native import monitor_tool
 
 @monitor_tool
 async def risky_operation():
@@ -270,25 +256,26 @@ async with MonitoredApp() as app:
 
 ## Advanced: Custom exporter
 
-Extend `BaseExporter` for custom behavior:
+Implement `ProtocolExporter` for an exporter that only needs batch delivery:
 
 ```python
-from aimonitor.exporters.base import BaseExporter
-from aimonitor.core.event import MCPEvent
-from typing import List
+from aimonitor.exporters.base import ProtocolExporter
+from aimonitor.core.event import BaseSignal, MCPEvent
+from collections.abc import Sequence
 
-class CustomExporter(BaseExporter):
-    async def export(self, event: MCPEvent) -> None:
-        print(f"Custom export: {event.tool_name}")
-  
-    async def export_batch(self, event_batch: List[MCPEvent]) -> None:
+class CustomExporter(ProtocolExporter):
+    async def export(self, event_batch: Sequence[BaseSignal]) -> None:
         for event in event_batch:
-            await self.export(event)
+            print(f"Custom export: {event.id}")
 
-# Register
+# Register and use the SDK dispatch entrypoint.
 from aimonitor.core.registry import registry
 registry.register(CustomExporter())
+await registry.dispatch(MCPEvent(tool_name="example"))
 ```
+
+Use `BaseExporter` instead when exporter health checks and recovery should be
+included in SDK readiness.
 
 ## Next steps
 

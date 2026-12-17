@@ -2,29 +2,27 @@ import asyncio
 
 import pytest
 
+import aimonitor.sdk.native.observability as observability_module
 from aimonitor.core.event import SignalType
-from aimonitor.core.observability import monitor
+from aimonitor.sdk.native.observability import monitor
 from aimonitor.exporters.base import BaseExporter
 from aimonitor.core.registry import ExporterRegistry
 from aimonitor.utils.logger import logger
 
 
 @pytest.mark.asyncio
-async def test_observability_api_emits_event_log_and_metric_signals():
+async def test_observability_api_emits_event_log_and_metric_signals(monkeypatch):
     captured = []
 
     class SpyExporter(BaseExporter):
-        async def export(self, event):
-            captured.append(event)
-
-        async def export_batch(self, event_batch):
+        async def export(self, event_batch):
             captured.extend(event_batch)
 
         async def healthcheck(self):
-            pass
+            return True
 
         async def describe(self):
-            pass
+            return {"status": "healthy"}
 
         async def recover(self):
             return True
@@ -32,9 +30,10 @@ async def test_observability_api_emits_event_log_and_metric_signals():
     registry = ExporterRegistry(batch_size=3, flush_delta=0.1, num_workers=1)
     registry._exporters = []
     registry.register(exporter=SpyExporter())
+    monkeypatch.setattr(observability_module, "registry", registry)
 
     await monitor.emit_tool_execution_event("sample_tool", args={"name": "Ada"}, result={"ok": True})
-    await monitor.log("hello from api", level="info", source="tests")
+    await monitor.log("hello from api", level="info", source="tests", environment="DEV")
     await monitor.record_metric("requests_total", 3, metric_type="counter", labels={"route": "/health"})
 
     await asyncio.sleep(0.3)
@@ -42,9 +41,9 @@ async def test_observability_api_emits_event_log_and_metric_signals():
 
     assert len(captured) == 3
     event_types = {signal.event_type for signal in captured}
-    assert event_types == {SignalType.EVENT, SignalType.LOG, SignalType.METRIC}
+    assert event_types == {SignalType.MCPTOOL, SignalType.LOG, SignalType.METRIC}
 
-    event_signal = next(signal for signal in captured if signal.event_type == SignalType.EVENT)
+    event_signal = next(signal for signal in captured if signal.event_type == SignalType.MCPTOOL)
     assert event_signal.tool_name == "sample_tool"
     assert event_signal.result == {"ok": True}
 

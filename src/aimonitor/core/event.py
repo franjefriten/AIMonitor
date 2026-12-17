@@ -1,13 +1,22 @@
-from pydantic import BaseModel, Field
+from pydantic import (
+    BaseModel,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 from uuid import uuid4
 import socket
 from aimonitor.configs.config import get_settings
+from aimonitor.utils.security import redact_sensitive_data
 from datetime import datetime
 
 settings = get_settings()
+
+## ENUMS
 
 class Status(str, Enum):
     """
@@ -22,6 +31,7 @@ class Status(str, Enum):
     ERROR = "error"
     FAILURE = "failure"
     WARNING = "warning"
+    UNKNOWN = "unknown"
 
 
 class LogStatus(str, Enum):
@@ -34,9 +44,9 @@ class LogStatus(str, Enum):
     - debug: debug message.
     """
     CRITICAL = "critical" 
-    ERROR = "error",
-    WARNING = "warning",
-    INFO = "info",
+    ERROR = "error"
+    WARNING = "warning"
+    INFO = "info"
     DEBUG = "debug"
 
 
@@ -53,18 +63,25 @@ class SignalType(str, Enum):
     """
     Type of observability signal emitted by the public API.
     List of possible signal types:
-    - event: a generic event signal.
+    - tool_call: a tool request observed in an LLM response.
     - log: a log signal.
     - metric: a metric signal.
     - span: a tracing span signal.
+    - llm_call: a non-streaming LLM usage signal.
+    - llm_streaming_call: a streaming LLM usage signal.
     - inner: an internal SDK signal related to the health of the SDK, not meant for user consumption.
     """
-    EVENT = "event"
+    MCPTOOL = "mcp_tool"
     LOG = "log"
     METRIC = "metric"
     SPAN = "span"
     _INNER = "inner"  # Internal SDK signal, not meant for user consumption
+    LLM_CALL = "llm_call"
+    LLM_STREAMING_CALL = "llm_streaming_call"
+    TOOL_CALL = "tool_call"
 
+
+# Health
 
 class HealthStatus(str, Enum):
     """
@@ -104,56 +121,57 @@ class SDKHealthStatus(str, Enum):
     EMPTY = "empty"
 
 
+class Provider(str, Enum):
+    OPENAI = "openai"
+    ANTHROPIC = "anthropic"
+    UNKNOWN = "unknown"
+
+
+## EVENTS
+
+# Base signal
+
 class BaseSignal(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid4()), description="Unique identifier for the signal.")
+    id: str = Field(default="", description="Unique identifier for the signal, prefixed by the signal kind for easier routing and tracing.")
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), description="The timestamp of when the signal was generated.")
     event_type: SignalType
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Additional metadata associated with the signal.")
-    environment: str = Field(default=settings.app.env_code, description="The environment in which the signal was generated, e.g., 'production', 'staging', etc.")
+    environment: Optional[str] = Field(default=settings.app.env_code, description="The environment in which the signal was generated, e.g., 'production', 'staging', etc.")
     hostname: str = Field(default_factory=lambda: socket.gethostname(), description="The hostname of the machine where the signal was generated.")
     version: str = Field(default="", description="The version of the application or service generating the signal.")
 
-
+    @model_validator(mode="before")
     @classmethod
-    def as_sqlite_table(cls, table_name: str = "signal") -> str:
-        vars = cls.model_fields
-        columns = ["    id TEXT PRIMARY KEY"]
-        for var_name, var_metadata in vars.items():
-            if var_name == "id":
-                continue
-            var_type = var_metadata.annotation
-            sql_type = _MAP_SQLITE_TYPING.get(var_type, "TEXT")
-            columns.append(f"    {var_name} {sql_type}")
-        query = ",\n".join(columns)
-        return f"""
-            CREATE TABLE IF NOT EXISTS {table_name} (
-{query}
-            );
-        """
-
-_STATUS_SQL_VALUES = ", ".join(f"'{status.value}'" for status in Status)
-
-_MAP_SQLITE_TYPING = {
-    str: "TEXT",
-    float: "REAL",
-    datetime: "NUMERIC",
-    Status: f"TEXT CHECK (status IN ({_STATUS_SQL_VALUES}))",
-    Any: "BLOB",
-    dict: "BLOB"
-}
+    def _ensure_id_with_signal_prefix(cls, data):
+        if isinstance(data, dict) and not data.get("id"):
+            event_type = data.get("event_type")
+            if event_type is None:
+                event_type_field = cls.model_fields.get("event_type")
+                event_type = (
+                    event_type_field.default
+                    if event_type_field is not None
+                    else SignalType.MCPTOOL
+                )
+            if isinstance(event_type, Enum):
+                event_type = event_type.value
+            if not isinstance(event_type, str):
+                event_type = SignalType.MCPTOOL.value
+            data["id"] = f"{event_type}-{uuid4()}"
+        return data
 
 class MCPEvent(BaseSignal):
     """
     Basic MCPEvent class that all events inherit from.
     """
-    event_type: SignalType = Field(default=SignalType.EVENT, description="The kind of signal being emitted.")
+    event_type: SignalType = Field(default=SignalType.MCPTOOL, description="The kind of signal being emitted.")
     tool_name: str = Field(default="", description="The name of the tool that generated the event.")
     args: dict = Field(default_factory=dict, description="The arguments passed to the tool that generated the event.")
     delta: float = Field(default=0.0, description="The execution time of the event.")
-    status: Status = Field(default=Status.SUCCESS, description="The status of the event.")
+    status: Status = Field(default=Status.UNKNOWN, description="The status of the event.")
     error: str = Field(default="", description="The error message of the event if any.")
     result: Any = Field(default=None, description="The result of the event.")
-    event_type: SignalType = Field(default=SignalType.EVENT, description="The kind of signal being emitted.")
+    trace_id: str = Field(default_factory=lambda: str(uuid4()), description="The trace identifier shared with nested spans.")
+    event_type: SignalType = Field(default=SignalType.MCPTOOL, description="The kind of signal being emitted.")
 
 
 class LogEvent(BaseSignal):
@@ -169,6 +187,7 @@ class MetricEvent(BaseSignal):
     value: float | int
     metric_type: MetricType = MetricType.GAUGE
     labels: Dict[str, str] = Field(default_factory=dict)
+    unit: str = Field(default="", description="The unit of the measurement.")
 
 
 class SpanEvent(BaseSignal):
@@ -181,7 +200,7 @@ class SpanEvent(BaseSignal):
     trace_id: str = Field(default_factory=lambda: str(uuid4()), description="The ID of the trace that this span belongs to, base parent of a tool call trace. Used for distributed tracing.")
     span_id: str = Field(default="", description="The ID of the span. Used for distributed tracing. Different from inherited id of the BaseSignal, which is unique for each signal. This is used to identify the individual span in a distributed tracing system by context manager.")
     operation_name: str = Field(default="", description="Name of the operation being traced.")
-    status: Status = Field(default=Status.SUCCESS, description="The status of the span.")
+    status: Status = Field(default=Status.UNKNOWN, description="The status of the span.")
     error: str = Field(default="", description="Error message in a tool executed found within a span if any.")
     delta: float = Field(default=0.0, description="The execution time of the span.")
 
@@ -193,6 +212,7 @@ class SpanEvent(BaseSignal):
         self.status = Status.ERROR
         self.error = msg
 
+# Health
 
 class InnerEvent(BaseSignal):
     """
@@ -220,3 +240,69 @@ class SDKHealthCheckSnapshot(InnerEvent):
     checked_at: datetime | None = Field(default=None, description="The timestamp when the SDK health was last checked.")
     summary: dict[str, int] = Field(default_factory=dict, description="A summary of the SDK health status.")
     exporters: dict[str, HealthCheckSnapshot] = Field(default_factory=dict, description="The health status of individual exporters.")
+
+
+# LLM Consumptiom
+
+class LLMEvent(BaseSignal):
+    event_type: SignalType = Field(default=SignalType.LLM_CALL)
+    provider: str = Field(default=Provider.UNKNOWN.value, description="Provider name, such as `openai` or `anthropic`")
+    model: str = Field(default="", description="Model identifier reported or selcted by the caller")
+    input_tokens: int | None = Field(default=None, ge=0, strict=True, description="Number of input or prompt tokens")
+    output_tokens: int | None = Field(default=None, ge=0, strict=True, description="Number of output or completion tokens")
+    total_tokens: int | None = Field(default=None, ge=0, strict=True, description="Total tokens consumed by the call")
+    status: Status = Field(default=Status.UNKNOWN, description="Call result: `success`, `error`, `failure`, `warning`")
+    operation: str = Field(default="", description="Logical operation, such as `chat_completion`, `response` or `embedding`")
+    latency_seconds: float = Field(default=0.0, ge=0, description="End-to-end call duration in seconds")
+    cached_input_tokens: int | None = Field(default=None, ge=0, strict=True)
+    reasoning_output_tokens: int | None = Field(default=None, ge=0, strict=True)
+    finish_reason: str | None = None
+    provider_request_id: str | None = None
+    cost_usd: float | None = Field(default=None, ge=0)
+    credential_hint: str | None = None
+    resource_hint: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_token_totals(self):
+        if (
+            self.total_tokens is None
+            and self.input_tokens is not None
+            and self.output_tokens is not None
+        ):
+            self.total_tokens = self.input_tokens + self.output_tokens
+        elif (
+            self.total_tokens is not None
+            and self.input_tokens is not None
+            and self.output_tokens is not None
+            and self.total_tokens != self.input_tokens + self.output_tokens
+        ):
+            raise ValueError("total_tokens must equal input_tokens + output_tokens")
+        return self
+
+
+class LLMStreamingEvent(LLMEvent):
+    event_type: SignalType = Field(default=SignalType.LLM_STREAMING_CALL)
+    trace_id: str = Field(default_factory=lambda: str(uuid4()), description="ID that identifies chunks of the same call")
+
+
+class ToolEvent(BaseSignal):
+    event_type: SignalType = Field(default=SignalType.TOOL_CALL)
+    llm_call_id: str = Field(description="ID of the LLM event that requested this tool.")
+    tool_name: str
+    tool_call_id: str | None = None
+    arguments: dict[str, Any] | None = None
+    status: Status = Field(
+        default=Status.UNKNOWN,
+        description="Execution status; unknown when only the provider request was observed.",
+    )
+    input_schema: dict[str, Any] | None = None
+    output_schema: dict[str, Any] | None = None
+
+    @field_validator("arguments", "metadata", mode="before")
+    @classmethod
+    def _redact_sensitive_payloads(cls, value: Any) -> Any:
+        return redact_sensitive_data(value) if isinstance(value, dict) else value
+
+    @field_serializer("arguments", "metadata")
+    def _serialize_redacted_payloads(self, value: Any) -> Any:
+        return redact_sensitive_data(value) if isinstance(value, dict) else value

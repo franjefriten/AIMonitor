@@ -23,49 +23,97 @@ The `initialize_monitor()` function:
 
 ## Environment variables
 
-All settings accept the `AIMONITOR_` prefix. Common examples:
+Nested settings use the `AIMONITOR__` prefix. Double underscores separate
+model levels; single underscores remain part of a field name. Environment
+variables take precedence over YAML/JSON values, which take precedence over
+defaults.
 
 ```bash
-AIMONITOR_ENV=ENV
-AIMONITOR_TRACK_METRICS=true
-AIMONITOR_TRACK_EVENTS=true
-AIMONITOR_TRACK_LOGS=true
-AIMONITOR_INNER_TELEMETRY=false
-AIMONITOR_HEALTHCHECK_ENABLED=true
-AIMONITOR_HEALTHCHECK_INTERVAL=60
-AIMONITOR_PROMETHEUS_URL=http://localhost:9000
-AIMONITOR_SQLITE_URI=./aimonitor.sqlite
-AIMONITOR_FILE_PATH=./logs
-AIMONITOR_MAX_MB_PER_FILE=10.0
-AIMONITOR_RETRIES_POLICY=3
-AIMONITOR_OTEL_MCP_EXPORTER_ENABLED=true
-AIMONITOR_OTEL_MCP_SERVICE_NAME=my-service
-AIMONITOR_OTEL_MCP_SPAN_PREFIX=mcp.tool
+AIMONITOR__APP__ENV_CODE=DEV
+AIMONITOR__TRACKING__TRACK_METRICS=true
+AIMONITOR__TRACKING__TRACK_MCPTOOLS=true
+AIMONITOR__TRACKING__TRACK_LOGS=true
+AIMONITOR__HEALTH__HEALTHCHECK_ENABLED=true
+AIMONITOR__HEALTH__HEALTHCHECK_INTERVAL=60
+AIMONITOR__HEALTH__HEALTHCHECK_TIMEOUT=10
+AIMONITOR__HEALTH__HEALTHCHECK_RETRY_POLICY=3
+AIMONITOR__HEALTH__HEALTHCHECK_RECOVERY_TIMEOUT=10
+AIMONITOR__SECURITY__SENSITIVE_KEYS=password,token,api_key
+AIMONITOR__EXPORTERS__RETRIES_POLICY=3
+AIMONITOR__EXPORTERS__PROMETHEUS__ENABLED=true
+AIMONITOR__EXPORTERS__PROMETHEUS__URL=http://localhost:9000
+AIMONITOR__EXPORTERS__PROMETHEUS__BEARER_TOKEN=...
+AIMONITOR__EXPORTERS__SQLITE__URI=./aimonitor.sqlite
+AIMONITOR__EXPORTERS__SQLITE__TABLES__MCP_TOOL=aimonitor_mcp_tool
+AIMONITOR__EXPORTERS__SQLITE__TABLES__TOOL_CALL=aimonitor_tool_call
+AIMONITOR__EXPORTERS__SQLITE__TABLES__LLM_CALL=aimonitor_llm_call
+AIMONITOR__EXPORTERS__SQLITE__TABLES__LLM_STREAMING_CALL=aimonitor_llm_streaming_call
+AIMONITOR__EXPORTERS__SQLITE__TABLES__LOG=aimonitor_log
+AIMONITOR__EXPORTERS__SQLITE__TABLES__METRIC=aimonitor_metric
+AIMONITOR__EXPORTERS__SQLITE__TABLES__SPAN=aimonitor_span
+AIMONITOR__EXPORTERS__FILE__PATH=./logs
+AIMONITOR__EXPORTERS__FILE__MAX_MB_PER_FILE=10.0
+AIMONITOR__EXPORTERS__OTEL__ENABLED=true
+AIMONITOR__EXPORTERS__OTEL__SERVICE_NAME=my-service
+AIMONITOR__EXPORTERS__OTEL__SPAN_PREFIX=mcp.tool
+AIMONITOR__EXPORTERS__OTEL__ENDPOINT=http://localhost:4318
+AIMONITOR__EXPORTERS__OTEL__SIGNALS__TRACES=true
+AIMONITOR__EXPORTERS__OTEL__SIGNALS__METRICS=false
+AIMONITOR__EXPORTERS__OTEL__SIGNALS__LOGS=false
+AIMONITOR__EXPORTERS__OTEL__METRICS_EXPORT_INTERVAL_MS=60000
 ```
+
+### Secret references in YAML
+
+Do not store credentials in the configuration file. In YAML, reference an environment variable with `$secrets.VARIABLE_NAME`; AIMonitor substitutes the reference when loading the file. References are also supported inside a string, such as `Bearer $secrets.OTEL_TOKEN`.
+
+```yaml
+exporters:
+  kafka:
+    enabled: true
+    sasl:
+      mechanism: "PLAIN"
+      username: "$secrets.KAFKA_USERNAME"
+      password: "$secrets.KAFKA_PASSWORD"
+```
+
+Define the variables in the process environment before starting the application:
+
+```bash
+export KAFKA_USERNAME="aimonitor-user"
+export KAFKA_PASSWORD="..."
+```
+
+The name after `$secrets.` is looked up exactly as written; it does not use the `AIMONITOR_` prefix. YAML loading fails explicitly if the variable is missing or empty. This syntax is supported when loading YAML; JSON loading does not resolve it.
+Prometheus exporter settings can also be supplied directly through
+`AIMONITOR__EXPORTERS__PROMETHEUS__BEARER_TOKEN`.
 
 ## YAML configuration
 
-AIMonitor accepts a nested exporter layout, including Kafka producer settings and internal SDK telemetry health checks:
+AIMonitor accepts nested exporter and health configuration:
 
 ```yaml
 app:
-  env: ENV
+  env: DEV
 
 tracking:
   enabled: true
   track_metrics: true
-  track_events: true
+  track_mcptools: true
   track_logs: true
 
-telemetry:
-  inner_telemetry: false
+health:
   healthcheck_enabled: true
   healthcheck_interval: 60
+  healthcheck_timeout: 10
+  healthcheck_retry_policy: 3
+  healthcheck_recovery_timeout: 10
 
 exporters:
   prometheus:
     enabled: true
     url: "http://localhost:9000"
+    bearer_token: "$secrets.PROMETHEUS_SCRAPE_TOKEN"
 
   file:
     enabled: true
@@ -75,6 +123,14 @@ exporters:
     enabled: true
     service_name: "aimonitor-test"
     span_prefix: "mcp.test"
+    endpoint: "http://localhost:4318"
+    headers:
+      Authorization: "Bearer $secrets.OTEL_EXPORTER_TOKEN"
+    signals:
+      traces: true
+      metrics: false
+      logs: false
+    metrics_export_interval_ms: 60000
 
   kafka:
     enabled: true
@@ -87,6 +143,11 @@ exporters:
       compression: "none"
       batch_size: 2048
       max_workers: 12
+    topics:
+      event: "my-app-events"
+      metric: "my-app-metrics"
+      span: "my-app-span"
+      log: "my-app-log"
 ```
 
 Then load it with:
@@ -108,13 +169,15 @@ await settings.load_from_yaml("config.yaml")
   "tracking": {
     "enabled": true,
     "track_metrics": true,
-    "track_events": true,
+    "track_mcptools": true,
     "track_logs": true
   },
-  "telemetry": {
-    "inner_telemetry": false,
+  "health": {
     "healthcheck_enabled": true,
-    "healthcheck_interval": 60
+    "healthcheck_interval": 60,
+    "healthcheck_timeout": 10,
+    "healthcheck_retry_policy": 3,
+    "healthcheck_recovery_timeout": 10
   },
   "exporters": {
     "prometheus": {
@@ -143,7 +206,7 @@ await settings.load_from_json("config.json")
 
 ## Runtime fields
 
-The configuration is organized into `app`, `tracking`, `telemetry`, and `exporters` sections. These nested sections are the runtime source of truth.
+The configuration is organized into `app`, `tracking`, `health`, and `exporters` sections. These nested sections are the runtime source of truth.
 
 ## Default values
 
@@ -155,11 +218,13 @@ The most relevant defaults are:
 | `app`                      | `logger_level`         | `INFO`                                                     |
 | `tracking`                 | `enabled`              | `true`                                                     |
 | `tracking`                 | `track_metrics`        | `true`                                                     |
-| `tracking`                 | `track_events`         | `true`                                                     |
+| `tracking`                 | `track_mcptools`          | `true`                                                     |
 | `tracking`                 | `track_logs`           | `true`                                                     |
-| `telemetry`                | `inner_telemetry`      | `false`                                                    |
-| `telemetry`                | `healthcheck_enabled`  | `true`                                                     |
-| `telemetry`                | `healthcheck_interval` | `60` seconds                                               |
+| `health`                   | `healthcheck_enabled`  | `true`                                                     |
+| `health`                   | `healthcheck_interval` | `60` seconds                                               |
+| `health`                   | `healthcheck_timeout`  | `10` seconds                                               |
+| `health`                   | `healthcheck_retry_policy` | `3`                                                     |
+| `health`                   | `healthcheck_recovery_timeout` | `10` seconds                                         |
 | `security`                 | `sensitive_keys`       | password, token, api_key, secret, and other credential names |
 | `exporters.redis`          | `enabled`              | `false`                                                    |
 | `exporters.redis`          | `url`                  | `null`                                                     |
@@ -188,16 +253,26 @@ The most relevant defaults are:
 | `exporters.otel`           | `enabled`              | `false`                                                    |
 | `exporters.otel`           | `service_name`         | `aimonitor-mcp`                                            |
 | `exporters.otel`           | `span_prefix`          | `mcp.tool`                                                 |
+| `exporters.otel`           | `endpoint`              | `http://localhost:4318`                                    |
+| `exporters.otel`           | `headers`               | Empty mapping; values are masked `SecretStr` values        |
+| `exporters.otel.signals`   | `traces`                | `false`                                                    |
+| `exporters.otel.signals`   | `metrics`               | `false`                                                    |
+| `exporters.otel.signals`   | `logs`                  | `false`                                                    |
+| `exporters.otel`           | `metrics_export_interval_ms` | `60000`                                               |
 
 The exporter constructors also have explicit standalone defaults. Bootstrap passes the configured values when an exporter is initialized.
 
-### Internal telemetry
+### Healthchecks
 
-- `telemetry.inner_telemetry`
-- `telemetry.healthcheck_enabled`
-- `telemetry.healthcheck_interval`
+- `health.healthcheck_enabled`
+- `health.healthcheck_interval`
+- `health.healthcheck_timeout`
+- `health.healthcheck_retry_policy`
+- `health.healthcheck_recovery_timeout`
 
-These control the SDK observability layer and the background exporter readiness loop.
+These control the registry-owned background healthcheck and recovery loop. The
+registry snapshot is authoritative; internal OpenTelemetry health reporting is
+not part of the SDK.
 
 ### Kafka exporter
 
@@ -240,7 +315,7 @@ You can extend this list with:
 
 ```python
 settings = get_settings()
-settings.sensitive_keys.add("my_secret_field")
+settings.security.sensitive_keys.add("my_secret_field")
 ```
 
 ## Troubleshooting

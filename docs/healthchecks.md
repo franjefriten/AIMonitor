@@ -5,14 +5,13 @@ AIMonitor provides a small asynchronous Python API for health information. It do
 ## Available functions
 
 ```python
-from aimonitor.telemetry.api import get_process_liveness, get_sdk_readiness, get_telemetry_status
+from aimonitor.sdk import get_process_liveness, get_sdk_readiness
 
 liveness = await get_process_liveness()
 readiness = await get_sdk_readiness()
-telemetry = get_telemetry_status()
 ```
 
-`get_process_liveness()` performs a local process check. It reports the current process ID, the time when the SDK liveness consumer started, and the observed uptime. It does not contact exporters or external dependencies:
+`get_process_liveness()` performs a local process check. It reports the current process ID, the time when the SDK module started, and the observed uptime. It does not contact exporters or external dependencies:
 
 ```json
 {
@@ -35,15 +34,18 @@ The status is `stopping` while the Python interpreter is finalizing.
   "summary": {
     "total_exporters": 1,
     "healthy_count": 1,
-    "unhealthy_count": 0
+    "recovering_count": 0,
+    "failure_count": 0,
+    "down_count": 0,
+    "stopped_count": 0
   },
-  "exporters": [
-    {
-      "name": "PrometheusExporter",
+  "exporters": {
+    "PrometheusExporter": {
+      "exporter_name": "PrometheusExporter",
       "status": "healthy",
       "message": "Health check completed."
     }
-  ]
+  }
 }
 ```
 
@@ -51,7 +53,10 @@ Possible aggregate statuses are `healthy`, `degraded`, `down`, `starting`, and `
 
 The registry snapshot is the source of truth for health. Exporters may implement `describe()` to expose backend-specific diagnostic information, but that method does not determine readiness.
 
-`get_telemetry_status()` is a local query of OpenTelemetry provider availability. It reports whether the SDK has an active tracer and meter; it does not query an external telemetry backend. Backend queries require the backend's own client or API.
+The registry snapshot is the sole source of truth for exporter and SDK readiness.
+AIMonitor does not send internal healthcheck signals or state transitions to a
+separate OpenTelemetry provider. The OpenTelemetry exporter remains available
+for application events when configured as a regular exporter.
 
 ## FastAPI integration
 
@@ -62,14 +67,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from aimonitor.bootstrap import initialize_monitor, shutdown_monitor
-from aimonitor.telemetry.api import get_process_liveness, get_sdk_readiness
+from aimonitor.sdk import get_process_liveness, get_sdk_readiness
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await initialize_monitor("config.yaml")
     yield
-    from core.registry import registry
     await shutdown_monitor()
 
 
@@ -98,14 +102,15 @@ The same functions can be connected to Starlette, Flask through an adapter, or a
 
 ## How to implement a custom exporter
 
-A custom exporter must implement `export_batch()`, `healthcheck()`, `describe()`, and `recover()`:
+A health-managed custom exporter inherits from `BaseExporter` and implements
+`export()`, `healthcheck()`, `describe()`, and `recover()`:
 
 ```python
 from aimonitor.exporters.base import BaseExporter
 
 
 class CustomExporter(BaseExporter):
-  async def export_batch(self, event_batch):
+  async def export(self, event_batch):
     ...
 
   async def healthcheck(self) -> bool:
@@ -131,3 +136,9 @@ The registry maps healthcheck results to snapshots:
 | `recovering`  | Recovery is in progress after an unhealthy result.                                                                                                                         |
 
 Recovery is followed by another healthcheck before the exporter can become `healthy` again.
+
+For exporters that do not need health checks or recovery, implement the
+minimal `ProtocolExporter` interface with only `export()`. These simple
+exporters are dispatched normally but are omitted from readiness snapshots;
+`empty` means there are no health-managed exporters to report, not that no
+exporters are registered.

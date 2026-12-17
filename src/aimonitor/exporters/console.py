@@ -6,7 +6,7 @@ from aimonitor.exporters.base import BaseExporter
 from aimonitor.core.event import BaseSignal, SignalType
 from aimonitor.utils.logger import logger
 
-from typing import List
+from collections.abc import Sequence
 import io
 import sys
 from datetime import datetime, timezone
@@ -16,28 +16,22 @@ class ConsoleExporter(BaseExporter):
     """
     Basic exporter that prints events to the console. This exporter is primarily intended for debugging and development purposes, allowing developers to see the events being processed in real-time.
     """
-    SUPPORTED_SIGNALS = {SignalType.EVENT, SignalType.LOG, SignalType.METRIC, SignalType.SPAN, SignalType._INNER}  # logs everything    
+    SUPPORTED_SIGNALS = {
+        SignalType.MCPTOOL,
+        SignalType.TOOL_CALL,
+        SignalType.LLM_CALL,
+        SignalType.LLM_STREAMING_CALL,
+        SignalType.LOG,
+        SignalType.METRIC,
+        SignalType.SPAN,
+        SignalType._INNER,
+    }
     
     def __init__(self, stream: io.TextIOBase = sys.stdout):
         super().__init__()
         self.stream = stream
 
-    async def export(self, event: BaseSignal) -> None:
-        if event.event_type not in self.SUPPORTED_SIGNALS:
-            logger.warning(
-                "Event type '%s' with id: '%s' is not supported by ConsoleExporter. Skipping export for event.",
-                event.event_type,
-                event.id
-                )       
-            return
-        output = f"[TRACE][{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S.%f')}]"
-        output += f"\n{event.model_dump()}"
-        self.stream.write(output + "\n")
-
-        if hasattr(self.stream, "flush"):
-            self.stream.flush()
-    
-    async def export_batch(self, event_batch: List[BaseSignal]) -> None:
+    async def export(self, event_batch: Sequence[BaseSignal]) -> None:
         timestamp = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S.%f')
         output_lines = f"[TRACE][{timestamp}]"
 
@@ -65,7 +59,7 @@ class ConsoleExporter(BaseExporter):
             self.stream.flush()
         return True
     
-    async def describe(self) -> dict:
+    async def describe(self) -> dict[str, object]:
         """
         Return diagnostic details for the ConsoleExporter.
         """
