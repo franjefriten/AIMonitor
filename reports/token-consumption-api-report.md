@@ -126,8 +126,12 @@ This method is useful when the caller already has provider usage data or does
 not use a context manager. It must create the event, apply configured tracking
 rules, and dispatch it through `registry.dispatch(...)`.
 
-If `tracking.track_mcptools` is disabled, the method must not dispatch an event.
-It should return `None`, consistently with the existing public event methods.
+If `tracking.enabled` or `tracking.track_tokens` is disabled, the method must not
+dispatch an event. It returns `None`, consistently with the existing public
+event methods. Token tracking and outbound tool-call tracking are independently
+enabled by `tracking.track_tokens` and `tracking.track_tool_calls`; both default
+to `false`. A tool event emitted without its LLM event retains the generated
+`llm_call_id`.
 
 ### Asynchronous context manager
 

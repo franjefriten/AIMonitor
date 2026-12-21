@@ -20,6 +20,13 @@ from aimonitor.sdk.native.observability import monitor
 pytestmark = pytest.mark.llm
 
 
+@pytest.fixture(autouse=True)
+def enable_llm_tracking():
+    settings = get_settings()
+    settings.tracking.track_tokens = True
+    settings.tracking.track_tool_calls = True
+
+
 class SpyRegistry:
     def __init__(self):
         self.async_events = []
@@ -181,7 +188,7 @@ async def test_direct_llm_recording_dispatches_redacted_event(monkeypatch):
 async def test_direct_llm_recording_respects_tracking_setting(monkeypatch):
     spy = SpyRegistry()
     monkeypatch.setattr(observability, "registry", spy)
-    get_settings().tracking.track_mcptools = False
+    get_settings().tracking.track_tokens = False
 
     event = await monitor.record_llm_call(
         provider="openai",
@@ -193,6 +200,129 @@ async def test_direct_llm_recording_respects_tracking_setting(monkeypatch):
 
     assert event is None
     assert spy.async_events == []
+
+
+@pytest.mark.parametrize(
+    ("enabled", "tokens", "tools", "expected"),
+    [
+        (True, False, False, []),
+        (True, True, False, [LLMEvent]),
+        (True, False, True, [ToolEvent]),
+        (True, True, True, [LLMEvent, ToolEvent]),
+        (False, True, True, []),
+    ],
+)
+@pytest.mark.parametrize("mode", ["async", "stream", "sync"])
+@pytest.mark.asyncio
+async def test_context_tracking_flags_are_independent(
+    monkeypatch, enabled, tokens, tools, expected, mode
+):
+    class FakeResponse:
+        model = "test"
+        id = "request"
+        usage = None
+        choices = [
+            SimpleNamespace(
+                index=0,
+                finish_reason="tool_calls",
+                message=SimpleNamespace(
+                    tool_calls=[
+                        SimpleNamespace(
+                            id="call-1",
+                            function=SimpleNamespace(name="lookup", arguments="{}"),
+                        )
+                    ]
+                ),
+            )
+        ]
+
+    spy = SpyRegistry()
+    monkeypatch.setattr(observability, "registry", spy)
+    _install_openai_types(monkeypatch, FakeResponse)
+    tracking = get_settings().tracking
+    tracking.enabled = enabled
+    tracking.track_tokens = tokens
+    tracking.track_tool_calls = tools
+    tracking.track_mcptools = False
+
+    if mode == "sync":
+        with monitor.llm_call() as call:
+            assert call.record_usage(FakeResponse())
+        events = spy.sync_events
+    else:
+        context = monitor.allm_stream() if mode == "stream" else monitor.allm_call()
+        async with context as call:
+            assert call.record_usage(FakeResponse())
+        events = spy.async_events
+
+    expected_types = [
+        LLMStreamingEvent if mode == "stream" and event_type is LLMEvent else event_type
+        for event_type in expected
+    ]
+    assert [type(event) for event in events] == expected_types
+    if tools and enabled:
+        assert events[-1].llm_call_id == call.event.id
+
+
+@pytest.mark.asyncio
+async def test_direct_and_generic_llm_events_respect_master_and_signal_flags(monkeypatch):
+    spy = SpyRegistry()
+    monkeypatch.setattr(observability, "registry", spy)
+    tracking = get_settings().tracking
+    tracking.track_mcptools = False
+
+    await monitor.emit_event(LLMEvent())
+    await monitor.emit_event(ToolEvent(llm_call_id="call", tool_name="lookup"))
+    assert [type(event) for event in spy.async_events] == [LLMEvent, ToolEvent]
+
+    spy.async_events.clear()
+    tracking.track_tokens = False
+    tracking.track_tool_calls = False
+    await monitor.emit_event(LLMEvent())
+    await monitor.emit_event(ToolEvent(llm_call_id="call", tool_name="lookup"))
+    assert spy.async_events == []
+
+    tracking.track_tokens = True
+    tracking.track_tool_calls = True
+    tracking.enabled = False
+    assert await monitor.record_llm_call(
+        provider="test", model="test", operation="test", input_tokens=1, output_tokens=1
+    ) is None
+    await monitor.emit_event(LLMEvent())
+    await monitor.emit_event(ToolEvent(llm_call_id="call", tool_name="lookup"))
+    assert spy.async_events == []
+
+
+@pytest.mark.asyncio
+async def test_invalid_llm_event_does_not_discard_enabled_tool_event(monkeypatch):
+    class FakeResponse:
+        model = "test"
+        id = "request"
+        usage = None
+        choices = [
+            SimpleNamespace(
+                index=0,
+                message=SimpleNamespace(
+                    tool_calls=[
+                        SimpleNamespace(
+                            id="call-1",
+                            function=SimpleNamespace(name="lookup", arguments="{}"),
+                        )
+                    ]
+                ),
+            )
+        ]
+
+    spy = SpyRegistry()
+    monkeypatch.setattr(observability, "registry", spy)
+    _install_openai_types(monkeypatch, FakeResponse)
+    async with monitor.allm_call() as call:
+        assert call.record_usage(FakeResponse())
+        call.event.input_tokens = -1
+
+    assert len(spy.async_events) == 1
+    assert isinstance(spy.async_events[0], ToolEvent)
+    assert spy.async_events[0].llm_call_id == call.event.id
 
 
 @pytest.mark.asyncio
@@ -403,7 +533,8 @@ async def test_anthropic_message_usage_includes_cache_tokens(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_openai_stream_assembles_tool_call_fragments(monkeypatch):
+@pytest.mark.parametrize("track_tokens", [False, True])
+async def test_openai_stream_assembles_tool_call_fragments(monkeypatch, track_tokens):
     class FakeChunk:
         model = "gpt-4.1"
         id = "stream-tool-request"
@@ -437,14 +568,19 @@ async def test_openai_stream_assembles_tool_call_fragments(monkeypatch):
     )
     spy = SpyRegistry()
     monkeypatch.setattr(observability, "registry", spy)
+    get_settings().tracking.track_tokens = track_tokens
     _install_openai_types(monkeypatch, FakeChunk, streaming=True)
 
     async with monitor.allm_stream() as call:
         assert call.record_stream_chunk(first_chunk)
         assert call.record_stream_chunk(second_chunk)
 
-    llm_event, tool_event = spy.async_events
-    assert isinstance(llm_event, LLMStreamingEvent)
+    if track_tokens:
+        llm_event, tool_event = spy.async_events
+        assert isinstance(llm_event, LLMStreamingEvent)
+    else:
+        (tool_event,) = spy.async_events
+        assert tool_event.llm_call_id == call.event.id
     assert isinstance(tool_event, ToolEvent)
     assert tool_event.tool_call_id == "call-stream"
     assert tool_event.tool_name == "get_weather"

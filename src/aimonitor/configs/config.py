@@ -53,6 +53,13 @@ _TRACK_MCPTOOLS_ALIASES = (
     "track-mcptools",
 )
 _TRACK_LOGS_ALIASES = ("logs", "track_logs", "trackLogs", "track-logs")
+_TRACK_TOKENS_ALIASES = ("tokens", "track_tokens", "trackTokens", "track-tokens")
+_TRACK_TOOL_CALLS_ALIASES = (
+    "tool_calls",
+    "track_tool_calls",
+    "trackToolCalls",
+    "track-tool-calls",
+)
 _HEALTHCHECK_ENABLED_ALIASES = (
     "healthcheck_enabled",
     "healthcheck-enabled",
@@ -257,19 +264,29 @@ class AppSettings(ConfigModel):
 class TrackingSettings(ConfigModel):
     enabled: bool = Field(default=True, description="Whether general tracking is enabled")
     track_metrics: bool = Field(
-        default=True,
+        default=False,
         validation_alias=AliasChoices(*_TRACK_METRICS_ALIASES),
         description="Whether metrics are tracked",
     )
     track_mcptools: bool = Field(
-        default=True,
+        default=False,
         validation_alias=AliasChoices(*_TRACK_MCPTOOLS_ALIASES),
         description="Whether MCP tool events are tracked",
     )
     track_logs: bool = Field(
-        default=True,
+        default=False,
         validation_alias=AliasChoices(*_TRACK_LOGS_ALIASES),
         description="Whether logs are tracked",
+    )
+    track_tokens: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(*_TRACK_TOKENS_ALIASES),
+        description="Whether LLM usage events are tracked",
+    )
+    track_tool_calls: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(*_TRACK_TOOL_CALLS_ALIASES),
+        description="Whether LLM-requested tool call events are tracked",
     )
 
 

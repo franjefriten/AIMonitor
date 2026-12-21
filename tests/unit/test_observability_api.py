@@ -7,11 +7,16 @@ from aimonitor.core.event import SignalType
 from aimonitor.sdk.native.observability import monitor
 from aimonitor.exporters.base import BaseExporter
 from aimonitor.core.registry import ExporterRegistry
+from aimonitor.configs.config import get_settings
 from aimonitor.utils.logger import logger
 
 
 @pytest.mark.asyncio
 async def test_observability_api_emits_event_log_and_metric_signals(monkeypatch):
+    tracking = get_settings().tracking
+    tracking.track_mcptools = True
+    tracking.track_logs = True
+    tracking.track_metrics = True
     captured = []
 
     class SpyExporter(BaseExporter):

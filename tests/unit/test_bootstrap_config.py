@@ -717,3 +717,27 @@ def test_nested_environment_variables_populate_settings(monkeypatch):
         "exporters",
     }
     assert not hasattr(settings, "telemetry")
+
+
+@pytest.mark.asyncio
+async def test_llm_tracking_settings_default_off_and_load_from_yaml_and_environment(
+    tmp_path, monkeypatch
+):
+    settings = AIMonitorSettings()
+    assert settings.tracking.track_tokens is False
+    assert settings.tracking.track_tool_calls is False
+
+    config_path = tmp_path / "tracking.yaml"
+    config_path.write_text(
+        "tracking:\n  track_tokens: true\n  track_tool_calls: true\n",
+        encoding="utf-8",
+    )
+    await settings.load_from_yaml(config_path)
+    assert settings.tracking.track_tokens is True
+    assert settings.tracking.track_tool_calls is True
+
+    monkeypatch.setenv("AIMONITOR__TRACKING__TRACK_TOKENS", "false")
+    monkeypatch.setenv("AIMONITOR__TRACKING__TRACK_TOOL_CALLS", "true")
+    settings = AIMonitorSettings()
+    assert settings.tracking.track_tokens is False
+    assert settings.tracking.track_tool_calls is True

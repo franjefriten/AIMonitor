@@ -644,22 +644,28 @@ class LLMAsyncContextManager:
             self.event = type(self.event).model_validate(self.event.model_dump())
         except Exception as exc:
             logger.warning(
-                "Could not validate the LLM event (%s); skipping dispatch.",
+                "Could not validate the LLM event (%s); skipping LLM event dispatch.",
                 type(exc).__name__,
             )
             return False
         return True
 
-    def _tracking_enabled(self) -> bool:
-        return settings.tracking.track_mcptools
+    def _events_to_dispatch(self, llm_valid: bool) -> list[BaseSignal]:
+        if not settings.tracking.enabled:
+            return []
+        events: list[BaseSignal] = []
+        if llm_valid and settings.tracking.track_tokens:
+            events.append(self.event)
+        if settings.tracking.track_tool_calls:
+            events.extend(self._tool_events.values())
+        return events
 
-    async def _dispatch_async(self) -> None:
-        if not self._tracking_enabled():
+    async def _dispatch_async(self, llm_valid: bool) -> None:
+        events = self._events_to_dispatch(llm_valid)
+        if not events:
             return
         try:
-            await registry.dispatch(
-                events=[self.event, *self._tool_events.values()]
-            )
+            await registry.dispatch(events=events)
         except Exception as exc:
             logger.error(
                 "Could not dispatch LLM and tool events (%s); leaving the provider outcome unchanged.",
@@ -673,8 +679,7 @@ class LLMAsyncContextManager:
 
     async def __aexit__(self, exc_type, exc_value, traceback) -> bool:
         valid = self._finish(failed=exc_type is not None)
-        if valid:
-            await self._dispatch_async()
+        await self._dispatch_async(valid)
         return bool(
             self.capture_exceptions
             and exc_type is not None
@@ -721,11 +726,10 @@ class LLMSyncContextManager:
     def __exit__(self, exc_type, exc_value, traceback) -> bool:
         valid = self._context._finish(failed=exc_type is not None)
         self.event = self._context.event
-        if valid and self._context._tracking_enabled():
+        events = self._context._events_to_dispatch(valid)
+        if events:
             try:
-                registry.sync_dispatch(
-                    events=[self.event, *self._context._tool_events.values()]
-                )
+                registry.sync_dispatch(events=events)
             except Exception as dispatch_error:
                 logger.error(
                     "Could not dispatch LLM and tool events (%s); leaving the provider outcome unchanged.",
@@ -750,7 +754,13 @@ class ObservabilityAPI:
         Default method to emit a custom event created by the user. Needs to inherit from BaseSignal and have a SignalType defined.
         """
 
-        if not settings.tracking.track_mcptools:
+        if isinstance(event, LLMEvent):
+            enabled = settings.tracking.enabled and settings.tracking.track_tokens
+        elif isinstance(event, ToolEvent):
+            enabled = settings.tracking.enabled and settings.tracking.track_tool_calls
+        else:
+            enabled = settings.tracking.track_mcptools
+        if not enabled:
             logger.error(
                 """Events are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
@@ -1017,7 +1027,7 @@ class ObservabilityAPI:
         version: str = "",
     ) -> LLMEvent | None:
         """Create and dispatch a normalized non-streaming LLM event."""
-        if not settings.tracking.track_mcptools:
+        if not settings.tracking.enabled or not settings.tracking.track_tokens:
             logger.error(
                 "LLM calls are not being tracked due to environment configuration."
             )

@@ -2,10 +2,17 @@ from aimonitor.core.event import BaseSignal, SignalType, MCPEvent, LogEvent, Met
 from aimonitor.sdk.native.observability import monitor
 from aimonitor.core.registry import registry
 from aimonitor.sdk.native.decorators import monitor_tool, track_tool_call_event, track_tool_metrics
+from aimonitor.configs.config import get_settings
 
 from typing import Any, Dict, List, Optional
 import asyncio
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def enable_span_tracking():
+    get_settings().tracking.track_mcptools = True
+    get_settings().tracking.track_metrics = True
 
 
 @pytest.mark.asyncio
