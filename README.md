@@ -87,6 +87,9 @@ tracking:
   track_metrics: true
   track_mcptools: true
   track_logs: true
+  track_spans: true
+  track_tokens: true
+  track_tool_calls: true
 health:
   healthcheck_enabled: true
   healthcheck_interval: 60

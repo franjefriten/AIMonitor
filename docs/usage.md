@@ -55,6 +55,7 @@ AIMONITOR__APP__ENV_CODE=DEV
 AIMONITOR__TRACKING__TRACK_METRICS=true
 AIMONITOR__TRACKING__TRACK_MCPTOOLS=true
 AIMONITOR__TRACKING__TRACK_LOGS=true
+AIMONITOR__TRACKING__TRACK_SPANS=true
 AIMONITOR__HEALTH__HEALTHCHECK_ENABLED=true
 AIMONITOR__HEALTH__HEALTHCHECK_INTERVAL=60
 AIMONITOR__EXPORTERS__PROMETHEUS__URL=http://localhost:9000
@@ -79,7 +80,7 @@ async def fetch_data(user_id: str, limit: int = 10):
 result = await fetch_data("user123", limit=20)
 ```
 
-The decorator automatically records:
+When the relevant tracking options are enabled, the decorator records:
 
 - tool name
 - arguments
@@ -87,11 +88,32 @@ The decorator automatically records:
 - status
 - returned payload or error
 
+`tracking.enabled` is the master switch for the public observability APIs.
+Each signal also requires its own opt-in flag. In particular,
+`tracking.track_spans` controls synchronous and asynchronous spans separately
+from `tracking.track_mcptools`; it defaults to `false`.
+
 ## LLM usage tracking
 
 The native API records token usage without wrapping or replacing a provider
 client. It supports direct recording, synchronous and asynchronous calls, and
 asynchronous streams.
+
+LLM usage and outbound tool-call events are opt-in and independently controlled:
+
+```yaml
+tracking:
+  enabled: true
+  track_tokens: true
+  track_tool_calls: true
+```
+
+Both flags default to `false`. `track_tokens` controls the entire LLM call
+event, including its status and latency, not just its token counts.
+`tracking.enabled: false` disables both types.
+`track_mcptools` controls MCP tool execution events separately. If only
+`track_tool_calls` is enabled, each tool event retains its `llm_call_id`, but
+the corresponding LLM event is not exported.
 
 ### Record usage directly
 
@@ -113,7 +135,7 @@ event = await monitor.record_llm_call(
 Token counts can be `None` when unavailable. AIMonitor calculates
 `total_tokens` from input and output counts when both are known and the provider
 did not report a total. The method returns `None` and does not dispatch when
-`tracking.track_mcptools` is disabled.
+`tracking.enabled` or `tracking.track_tokens` is disabled.
 
 ### Record a provider call
 
@@ -166,10 +188,12 @@ async with monitor.allm_stream(
         call.record_stream_chunk(chunk)
 ```
 
-A stream produces one `LLMStreamingEvent`, not one event per chunk. AIMonitor
+A stream produces one `LLMStreamingEvent` when token tracking is enabled, not
+one event per chunk. AIMonitor
 merges reported usage as chunks arrive and dispatches the final event on context
 exit. Tool calls are assembled from response chunks and emitted as one
-`ToolEvent` per requested tool when the context exits. Providers that report
+`ToolEvent` per requested tool when tool-call tracking is enabled and the context
+exits. Providers that report
 usage only in a final chunk or response are handled without summing intermediate
 deltas. If a stream fails after usage was received, the final failure event
 retains that partial usage. The streaming event has a generated `trace_id`;
@@ -186,8 +210,8 @@ type, record counts directly with `record_llm_call`.
 AIMonitor records normalized usage and selected response metadata. It does not
 capture prompts, completions, credentials, or raw response objects. Sensitive
 keys in supplied metadata and tool arguments are redacted using the configured
-sensitive-key settings. A separate `ToolEvent` is emitted for each tool request
-observed in a provider response.
+sensitive-key settings. When tool-call tracking is enabled, a separate
+`ToolEvent` is emitted for each tool request observed in a provider response.
 
 For the full event fields and provider response-shape matrix, see the
 [Token Consumption API Contract](../reports/token-consumption-api-report.md).
@@ -276,6 +300,9 @@ tracking:
   track_metrics: true
   track_mcptools: true
   track_logs: true
+  track_spans: true
+  track_tokens: true
+  track_tool_calls: true
 
 health:
   healthcheck_enabled: true
