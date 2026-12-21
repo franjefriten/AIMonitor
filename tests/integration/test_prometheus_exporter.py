@@ -587,6 +587,7 @@ async def test_prometheus_server_restart_resumes_scraping():
 @pytest.mark.prometheus
 @pytest.mark.timeout(60)
 async def test_prometheus_exporter_integration_with_registry_and_tool(monkeypatch):
+    observability_module.settings.tracking.track_metrics = True
     registry = ExporterRegistry(batch_size=1)
     port = _get_free_port()
     exporter = PrometheusExporter(
@@ -627,6 +628,7 @@ async def test_prometheus_exporter_integration_with_registry_and_tool(monkeypatc
 @pytest.mark.timeout(60)
 async def test_incompatible_schema_for_prometheus_exporter(monkeypatch):
 
+    observability_module.settings.tracking.track_metrics = True
     registry = ExporterRegistry(batch_size=1)
     port = _get_free_port()
     exporter = PrometheusExporter(
