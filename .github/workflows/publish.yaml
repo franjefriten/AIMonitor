@@ -1,14 +1,11 @@
 name: Publish to PyPI
 
 on:
-    push:
-        tags:
-            - '*.*.*'
-            - '!*.dev*'
+    release:
+        types: [published]
 
 jobs:
     test:
-        if: github.event.created == true && github.event.deleted == false
         name: Run tests (${{ matrix.python-version }}, ${{ matrix.dependency-set }})
         runs-on: ubuntu-latest
         strategy:
@@ -126,8 +123,9 @@ jobs:
 
             - name: Verify tag and target branch
               env:
-                  TAG_NAME: ${{ github.ref_name }}
-                  TARGET_BRANCH: main
+                  TAG_NAME: ${{ github.event.release.tag_name }}
+                  IS_PRERELEASE: ${{ github.event.release.prerelease }}
+                  TARGET_BRANCH: ${{ github.event.release.prerelease && 'develop' || 'main' }}
               run: |
                   git fetch --no-tags origin "$TARGET_BRANCH"
                   if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
@@ -143,8 +141,17 @@ jobs:
 
                   tag = os.environ["TAG_NAME"]
                   tag_version = tag[1:] if tag.startswith("v") else tag
-                  if not re.fullmatch(r"\d+\.\d+\.\d+", tag_version):
-                      raise SystemExit(f"Expected a stable tag, got {tag!r}")
+                  is_prerelease = os.environ["IS_PRERELEASE"].lower() == "true"
+                  expected_version = (
+                      r"\d+\.\d+\.\d+\.dev\d+"
+                      if is_prerelease
+                      else r"\d+\.\d+\.\d+"
+                  )
+                  if not re.fullmatch(expected_version, tag_version):
+                      release_kind = "prerelease" if is_prerelease else "stable release"
+                      raise SystemExit(
+                          f"Expected a {release_kind} tag, got {tag!r}"
+                      )
 
                   with open("pyproject.toml", "rb") as project_file:
                       project_version = tomli.load(project_file)["project"]["version"]

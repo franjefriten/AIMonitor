@@ -101,6 +101,9 @@ tracking:
   track_metrics: true
   track_mcptools: true
   track_logs: true
+  track_spans: true
+  track_tokens: true
+  track_tool_calls: true
 
 health:
   healthcheck_enabled: true
@@ -170,7 +173,10 @@ await settings.load_from_yaml("config.yaml")
     "enabled": true,
     "track_metrics": true,
     "track_mcptools": true,
-    "track_logs": true
+    "track_logs": true,
+    "track_spans": true,
+    "track_tokens": true,
+    "track_tool_calls": true
   },
   "health": {
     "healthcheck_enabled": true,
@@ -217,9 +223,12 @@ The most relevant defaults are:
 | `app`                      | `env`                  | `ENV`                                                      |
 | `app`                      | `logger_level`         | `INFO`                                                     |
 | `tracking`                 | `enabled`              | `true`                                                     |
-| `tracking`                 | `track_metrics`        | `true`                                                     |
-| `tracking`                 | `track_mcptools`          | `true`                                                     |
-| `tracking`                 | `track_logs`           | `true`                                                     |
+| `tracking`                 | `track_metrics`        | `false`                                                    |
+| `tracking`                 | `track_mcptools`       | `false`                                                    |
+| `tracking`                 | `track_logs`           | `false`                                                    |
+| `tracking`                 | `track_spans`          | `false`                                                    |
+| `tracking`                 | `track_tokens`         | `false`                                                    |
+| `tracking`                 | `track_tool_calls`     | `false`                                                    |
 | `health`                   | `healthcheck_enabled`  | `true`                                                     |
 | `health`                   | `healthcheck_interval` | `60` seconds                                               |
 | `health`                   | `healthcheck_timeout`  | `10` seconds                                               |
