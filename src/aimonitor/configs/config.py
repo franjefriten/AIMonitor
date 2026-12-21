@@ -53,6 +53,7 @@ _TRACK_MCPTOOLS_ALIASES = (
     "track-mcptools",
 )
 _TRACK_LOGS_ALIASES = ("logs", "track_logs", "trackLogs", "track-logs")
+_TRACK_SPANS_ALIASES = ("spans", "track_spans", "trackSpans", "track-spans")
 _TRACK_TOKENS_ALIASES = ("tokens", "track_tokens", "trackTokens", "track-tokens")
 _TRACK_TOOL_CALLS_ALIASES = (
     "tool_calls",
@@ -277,6 +278,11 @@ class TrackingSettings(ConfigModel):
         default=False,
         validation_alias=AliasChoices(*_TRACK_LOGS_ALIASES),
         description="Whether logs are tracked",
+    )
+    track_spans: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(*_TRACK_SPANS_ALIASES),
+        description="Whether tracing spans are tracked",
     )
     track_tokens: bool = Field(
         default=False,

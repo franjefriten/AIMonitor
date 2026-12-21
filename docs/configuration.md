@@ -101,6 +101,7 @@ tracking:
   track_metrics: true
   track_mcptools: true
   track_logs: true
+  track_spans: true
   track_tokens: true
   track_tool_calls: true
 
@@ -173,6 +174,7 @@ await settings.load_from_yaml("config.yaml")
     "track_metrics": true,
     "track_mcptools": true,
     "track_logs": true,
+    "track_spans": true,
     "track_tokens": true,
     "track_tool_calls": true
   },
@@ -224,6 +226,7 @@ The most relevant defaults are:
 | `tracking`                 | `track_metrics`        | `false`                                                    |
 | `tracking`                 | `track_mcptools`       | `false`                                                    |
 | `tracking`                 | `track_logs`           | `false`                                                    |
+| `tracking`                 | `track_spans`          | `false`                                                    |
 | `tracking`                 | `track_tokens`         | `false`                                                    |
 | `tracking`                 | `track_tool_calls`     | `false`                                                    |
 | `health`                   | `healthcheck_enabled`  | `true`                                                     |

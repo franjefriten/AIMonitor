@@ -34,6 +34,22 @@ from aimonitor.utils.security import redact_sensitive_data
 settings = get_settings()
 
 
+def _is_signal_tracking_enabled(signal_type: SignalType) -> bool:
+    tracking = settings.tracking
+    if not tracking.enabled:
+        return False
+    return {
+        SignalType.MCPTOOL: tracking.track_mcptools,
+        SignalType.LOG: tracking.track_logs,
+        SignalType.METRIC: tracking.track_metrics,
+        SignalType.SPAN: tracking.track_spans,
+        SignalType.LLM_CALL: tracking.track_tokens,
+        SignalType.LLM_STREAMING_CALL: tracking.track_tokens,
+        SignalType.TOOL_CALL: tracking.track_tool_calls,
+        SignalType._INNER: tracking.track_mcptools,
+    }[signal_type]
+
+
 def _read_path(value: object, *path: str) -> Any:
     current: Any = value
     for name in path:
@@ -651,12 +667,10 @@ class LLMAsyncContextManager:
         return True
 
     def _events_to_dispatch(self, llm_valid: bool) -> list[BaseSignal]:
-        if not settings.tracking.enabled:
-            return []
         events: list[BaseSignal] = []
-        if llm_valid and settings.tracking.track_tokens:
+        if llm_valid and _is_signal_tracking_enabled(self.event.event_type):
             events.append(self.event)
-        if settings.tracking.track_tool_calls:
+        if _is_signal_tracking_enabled(SignalType.TOOL_CALL):
             events.extend(self._tool_events.values())
         return events
 
@@ -754,13 +768,7 @@ class ObservabilityAPI:
         Default method to emit a custom event created by the user. Needs to inherit from BaseSignal and have a SignalType defined.
         """
 
-        if isinstance(event, LLMEvent):
-            enabled = settings.tracking.enabled and settings.tracking.track_tokens
-        elif isinstance(event, ToolEvent):
-            enabled = settings.tracking.enabled and settings.tracking.track_tool_calls
-        else:
-            enabled = settings.tracking.track_mcptools
-        if not enabled:
+        if not _is_signal_tracking_enabled(event.event_type):
             logger.error(
                 """Events are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
@@ -782,7 +790,7 @@ class ObservabilityAPI:
         version: str = "",
         trace_id: str | None = None,
     ) -> MCPEvent | None:
-        if not settings.tracking.track_mcptools:
+        if not _is_signal_tracking_enabled(SignalType.MCPTOOL):
             logger.error(
                 """Events are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
@@ -815,7 +823,7 @@ class ObservabilityAPI:
         source: str = "",
         version: str = "",
     ) -> LogEvent | None:
-        if not settings.tracking.track_logs:
+        if not _is_signal_tracking_enabled(SignalType.LOG):
             logger.error(
                 """Logs are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
@@ -844,7 +852,7 @@ class ObservabilityAPI:
         version: str = "",
         unit: str = "",
     ) -> MetricEvent | None:
-        if not settings.tracking.track_metrics:
+        if not _is_signal_tracking_enabled(SignalType.METRIC):
             logger.error(
                 """Metrics are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
@@ -875,7 +883,7 @@ class ObservabilityAPI:
     ) -> AsyncGenerator[SpanEvent | None, None]:
         """Asynchronous context manager for creating a span event."""
 
-        if not settings.tracking.track_mcptools:
+        if not _is_signal_tracking_enabled(SignalType.SPAN):
             logger.error(
                 """Spans are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
@@ -905,8 +913,9 @@ class ObservabilityAPI:
             if root_span_event.status not in {Status.FAILURE, Status.ERROR}:
                 root_span_event.status = Status.SUCCESS
 
-            await registry.dispatch(events=[root_span_event])
-            logger.info(f"Span event with id '{root_span_event.id}' dispatched")
+            if _is_signal_tracking_enabled(SignalType.SPAN):
+                await registry.dispatch(events=[root_span_event])
+                logger.info(f"Span event with id '{root_span_event.id}' dispatched")
             _trace_context.reset(token)
 
     @contextmanager
@@ -917,7 +926,7 @@ class ObservabilityAPI:
         capture_exceptions: bool = False,
     ) -> Generator[SpanEvent | None]:
         """Synchronous context manager for creating a span event."""
-        if not settings.tracking.track_mcptools:
+        if not _is_signal_tracking_enabled(SignalType.SPAN):
             logger.error(
                 """Spans are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
@@ -947,8 +956,9 @@ class ObservabilityAPI:
             if root_span_event.status not in {Status.FAILURE, Status.ERROR}:
                 root_span_event.status = Status.SUCCESS
 
-            registry.sync_dispatch(events=[root_span_event])
-            logger.info(f"Span event with id '{root_span_event.id}' dispatched")
+            if _is_signal_tracking_enabled(SignalType.SPAN):
+                registry.sync_dispatch(events=[root_span_event])
+                logger.info(f"Span event with id '{root_span_event.id}' dispatched")
             _trace_context.reset(token)
 
     
@@ -1027,7 +1037,7 @@ class ObservabilityAPI:
         version: str = "",
     ) -> LLMEvent | None:
         """Create and dispatch a normalized non-streaming LLM event."""
-        if not settings.tracking.enabled or not settings.tracking.track_tokens:
+        if not _is_signal_tracking_enabled(SignalType.LLM_CALL):
             logger.error(
                 "LLM calls are not being tracked due to environment configuration."
             )

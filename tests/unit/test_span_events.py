@@ -3,6 +3,7 @@ from aimonitor.sdk.native.observability import monitor
 from aimonitor.core.registry import registry
 from aimonitor.sdk.native.decorators import monitor_tool, track_tool_call_event, track_tool_metrics
 from aimonitor.configs.config import get_settings
+import aimonitor.sdk.native.observability as observability_module
 
 from typing import Any, Dict, List, Optional
 import asyncio
@@ -13,6 +14,81 @@ import pytest
 def enable_span_tracking():
     get_settings().tracking.track_mcptools = True
     get_settings().tracking.track_metrics = True
+    get_settings().tracking.track_spans = True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize(
+    ("enabled", "spans", "mcp", "expect_event"),
+    [
+        (True, True, False, True),
+        (True, False, True, False),
+        (False, True, True, False),
+    ],
+)
+async def test_span_tracking_is_independent_and_respects_master_switch(
+    monkeypatch, asynchronous, enabled, spans, mcp, expect_event
+):
+    class SpyRegistry:
+        def __init__(self):
+            self.events = []
+
+        async def dispatch(self, events):
+            self.events.extend(events)
+
+        def sync_dispatch(self, events):
+            self.events.extend(events)
+
+    spy = SpyRegistry()
+    monkeypatch.setattr(observability_module, "registry", spy)
+    tracking = get_settings().tracking
+    tracking.enabled = enabled
+    tracking.track_spans = spans
+    tracking.track_mcptools = mcp
+
+    if asynchronous:
+        async with monitor.aspan("test") as span:
+            assert (span is not None) is expect_event
+    else:
+        with monitor.span("test") as span:
+            assert (span is not None) is expect_event
+
+    assert len(spy.events) == int(expect_event)
+    if expect_event:
+        assert isinstance(spy.events[0], SpanEvent)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("disabled_flag", ["enabled", "track_spans"])
+async def test_span_is_not_dispatched_if_disabled_during_operation(
+    monkeypatch, asynchronous, disabled_flag
+):
+    class SpyRegistry:
+        def __init__(self):
+            self.events = []
+
+        async def dispatch(self, events):
+            self.events.extend(events)
+
+        def sync_dispatch(self, events):
+            self.events.extend(events)
+
+    spy = SpyRegistry()
+    monkeypatch.setattr(observability_module, "registry", spy)
+    tracking = get_settings().tracking
+
+    if asynchronous:
+        async with monitor.aspan("test") as span:
+            assert span is not None
+            setattr(tracking, disabled_flag, False)
+    else:
+        with monitor.span("test") as span:
+            assert span is not None
+            setattr(tracking, disabled_flag, False)
+
+    assert spy.events == []
 
 
 @pytest.mark.asyncio

@@ -55,6 +55,7 @@ AIMONITOR__APP__ENV_CODE=DEV
 AIMONITOR__TRACKING__TRACK_METRICS=true
 AIMONITOR__TRACKING__TRACK_MCPTOOLS=true
 AIMONITOR__TRACKING__TRACK_LOGS=true
+AIMONITOR__TRACKING__TRACK_SPANS=true
 AIMONITOR__HEALTH__HEALTHCHECK_ENABLED=true
 AIMONITOR__HEALTH__HEALTHCHECK_INTERVAL=60
 AIMONITOR__EXPORTERS__PROMETHEUS__URL=http://localhost:9000
@@ -79,13 +80,18 @@ async def fetch_data(user_id: str, limit: int = 10):
 result = await fetch_data("user123", limit=20)
 ```
 
-The decorator automatically records:
+When the relevant tracking options are enabled, the decorator records:
 
 - tool name
 - arguments
 - execution time
 - status
 - returned payload or error
+
+`tracking.enabled` is the master switch for the public observability APIs.
+Each signal also requires its own opt-in flag. In particular,
+`tracking.track_spans` controls synchronous and asynchronous spans separately
+from `tracking.track_mcptools`; it defaults to `false`.
 
 ## LLM usage tracking
 
@@ -294,6 +300,7 @@ tracking:
   track_metrics: true
   track_mcptools: true
   track_logs: true
+  track_spans: true
   track_tokens: true
   track_tool_calls: true
 
