@@ -128,6 +128,10 @@ _OTEL_SPAN_PREFIX_ALIASES = (
     "otel_span_prefix",
     "spanPrefix",
 )
+_ALLOWED_HEADERS_ALIASES = (
+    "allowed-headers",
+    "allowedHeaders"
+)
 
 def _resolve_secret_references(value: Any) -> Any:
     if isinstance(value, dict):
@@ -529,6 +533,31 @@ class ExporterSettings(ConfigModel):
     sqlite: SQLiteExporterSettings = Field(default_factory=SQLiteExporterSettings)
 
 
+# External providers
+
+class _ExternalProviderSettings(ConfigModel):
+    enabled: bool = Field(default=False, validation_alias="enabled")
+
+class FastMCPEventTypeSettings(ConfigModel):
+    tools: bool = Field(default=False, validation_alias="tools")
+    resources: bool = Field(default=False, validation_alias="resources")
+    prompts: bool = Field(default=False, validation_alias="prompts")
+    notifications: bool = Field(default=False, validation_alias="notifications")
+    other_notifications: bool = Field(default=False, validation_alias="other_notifications")
+
+class FastMCPDataTypeSettings(ConfigModel):
+    arguments: bool = Field(default=False, validation_alias="arguments")
+    results: bool = Field(default=False, validation_alias="results")
+    headers: bool = Field(default=False, validation_alias="headers")
+    allowed_headers: list = Field(default_factory=list, validation_alias=AliasChoices(*_ALLOWED_HEADERS_ALIASES))
+
+class FastMCPProviderSettings(_ExternalProviderSettings):
+    events: FastMCPEventTypeSettings = Field(default_factory=FastMCPEventTypeSettings)
+    capture: FastMCPDataTypeSettings = Field(default_factory=FastMCPDataTypeSettings)
+
+class ProviderSettings(ConfigModel):
+    fastmcp: FastMCPProviderSettings = Field(default_factory=FastMCPProviderSettings)
+
 class AIMonitorSettings(BaseSettings):
     """Application configuration loaded from nested models and layered sources."""
 
@@ -545,6 +574,7 @@ class AIMonitorSettings(BaseSettings):
     health: HealthSettings = Field(default_factory=HealthSettings)
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     exporters: ExporterSettings = Field(default_factory=ExporterSettings)
+    providers: ProviderSettings = Field(default_factory=ProviderSettings) 
 
     @classmethod
     def settings_customise_sources(

@@ -357,25 +357,89 @@ a2a = ["a2a-sdk>=1.0"]
 Only retain a lower bound after successful CI compatibility tests. Extra names
 and versions must match the final packaging matrix.
 
-Suggested capture settings:
+Suggested provider configuration:
 
 ```yaml
-tracking:
-  track_framework_runs: false
+providers:
+  fastmcp:
+    enabled: true
+    events:
+      tools: true
+      resources: true
+      prompts: true
+      notifications: false
+      other_requests: true
+    capture:
+      arguments: false
+      results: false
+      headers: false
+      allowed_headers: []
+    max_payload_bytes: 65536
 
-integrations:
-  capture_inputs: false
-  capture_outputs: false
-  capture_prompts: false
-  capture_tool_arguments: false
-  capture_retrieved_documents: false
-  capture_usage: true
-  max_payload_bytes: 65536
+  langchain:
+    enabled: false
+    capture_inputs: false
+    capture_outputs: false
+    capture_prompts: false
+    capture_usage: true
+    max_payload_bytes: 65536
+
+  smolagents:
+    enabled: false
+    capture_inputs: false
+    capture_outputs: false
+    capture_usage: true
+    max_payload_bytes: 65536
+
+  a2a:
+    enabled: false
+    capture_messages: false
+    capture_artifacts: false
+    capture_usage: true
+    max_payload_bytes: 65536
 ```
 
-The existing sensitive-key redaction policy must run before registry dispatch.
-Payload settings should be validated and documented rather than silently
-clamped.
+Each provider owns only its enabled state and provider-specific capture policy.
+Shared validation and redaction settings should remain in the existing AIMonitor
+configuration models. The existing sensitive-key redaction policy must run
+before every provider event reaches the registry dispatch. Capture limits must be
+validated and documented rather than silently clamped.
+
+### FastMCP configuration semantics
+
+The example is a proposed configuration, not an implemented setting.
+`enabled` controls the provider as a whole; setting it to `false` disables all
+FastMCP events regardless of the other options.
+
+`events` selects **what to observe**, independently of the FastMCP hooks used:
+
+- `tools`, `resources` and `prompts` select their respective operation events.
+- `notifications` selects notifications, which do not expect responses.
+- `other_requests` selects requests outside those operation categories and
+  requests that fail before an enabled operation can be reached, such as a
+  validation failure. Coverage depends on the FastMCP version.
+
+An enabled operation produces one operation event per request, not separate
+message, request and operation events. A disabled operation must not generate
+an `other_requests` event as a fallback. Notifications are controlled only by
+`notifications`. Multi-round operations consist of separate requests; correlation
+across rounds is a separate concern.
+
+`capture` selects **which optional data to include** in events already selected:
+
+- `arguments`: tool and prompt arguments when available.
+- `results`: tool results, resource contents and prompt messages when available.
+- `headers`: HTTP headers, only when explicitly enabled and available.
+- `allowed_headers`: explicit, case-insensitive header-name allowlist; an empty
+  list captures no headers. Never capture sensitive headers, even if allowlisted.
+
+Capturing arguments or results can expose sensitive free text; key-based
+redaction alone cannot guarantee its safety. Captured values must be filtered and
+redacted before dispatch. `max_payload_bytes` bounds the encoded captured
+payload for each event, including captured headers; it must be a positive
+integer. The implementation must document how it truncates oversized content
+without altering application inputs or results. Event selection does not enable
+payload capture, and capture settings do not enable event categories.
 
 ## Implementation order
 
