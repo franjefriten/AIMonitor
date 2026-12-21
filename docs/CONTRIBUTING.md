@@ -55,6 +55,23 @@ pytest tests/unit/test_decorators.py -v
 pytest --cov=. tests/
 ```
 
+### Optional LLM provider integration tests
+
+Install the provider extras in the project environment:
+
+```bash
+uv pip install -e ".[openai,anthropic]"
+```
+
+The provider tests construct native SDK response objects and exercise AIMonitor
+without network requests, credentials, or API charges. Each provider's tests
+are skipped independently when its optional SDK is not installed.
+
+```bash
+pytest tests/integration/test_llm_providers_integration.py -m "integration and openai"
+pytest tests/integration/test_llm_providers_integration.py -m "integration and anthropic"
+```
+
 ### Code style
 
 - Follow PEP 8 guidelines

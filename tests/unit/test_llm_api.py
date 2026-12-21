@@ -111,8 +111,8 @@ def test_tool_event_redacts_sensitive_arguments_during_creation_and_serializatio
     assert serialized["arguments"]["token"] == "********"
 
 
-def test_installed_sdk_response_classes_are_detected_without_type_alias_checks():
-    from anthropic.types import Message
+def test_installed_openai_response_classes_are_detected_without_type_alias_checks():
+    pytest.importorskip("openai", reason="Install the openai extra")
     from openai.types.chat import ChatCompletion
     from openai.types.create_embedding_response import CreateEmbeddingResponse
     from openai.types.responses import Response
@@ -138,25 +138,30 @@ def test_installed_sdk_response_classes_are_detected_without_type_alias_checks()
         model="text-embedding-3-small",
         usage=SimpleNamespace(prompt_tokens=7, total_tokens=7),
     )
+    chat_call = observability.LLMAsyncContextManager()
+    response_call = observability.LLMAsyncContextManager()
+    embedding_call = observability.LLMAsyncContextManager()
+
+    assert chat_call.record_usage(chat_response)
+    assert response_call.record_usage(response_api_result)
+    assert embedding_call.record_usage(embedding_result)
+    assert chat_call.event.operation == "chat_completion"
+    assert response_call.event.operation == "response"
+    assert embedding_call.event.operation == "embedding"
+
+
+def test_installed_anthropic_response_classes_are_detected_without_type_alias_checks():
+    pytest.importorskip("anthropic", reason="Install the anthropic extra")
+    from anthropic.types import Message
+
     anthropic_message = Message.model_construct(
         id="message-request",
         model="claude-sonnet",
         stop_reason="end_turn",
         usage=SimpleNamespace(input_tokens=3, output_tokens=2),
     )
-
-    chat_call = observability.LLMAsyncContextManager()
-    response_call = observability.LLMAsyncContextManager()
-    embedding_call = observability.LLMAsyncContextManager()
     anthropic_call = observability.LLMAsyncContextManager()
-
-    assert chat_call.record_usage(chat_response)
-    assert response_call.record_usage(response_api_result)
-    assert embedding_call.record_usage(embedding_result)
     assert anthropic_call.record_usage(anthropic_message)
-    assert chat_call.event.operation == "chat_completion"
-    assert response_call.event.operation == "response"
-    assert embedding_call.event.operation == "embedding"
     assert anthropic_call.event.provider == "anthropic"
     assert anthropic_call.event.total_tokens == 5
 
