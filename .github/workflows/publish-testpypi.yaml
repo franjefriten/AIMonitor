@@ -1,13 +1,10 @@
 name: Publish to TestPyPI
 
 on:
-    push:
-        tags:
-            - '*.*.*.dev*'
+    workflow_dispatch:
 
 jobs:
     test:
-        if: github.event.created == true && github.event.deleted == false
         name: Run tests (${{ matrix.python-version }}, ${{ matrix.dependency-set }})
         runs-on: ubuntu-latest
         strategy:
