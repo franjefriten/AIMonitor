@@ -1,32 +1,52 @@
-from fastmcp.server.middleware.middleware import CallNext, MiddlewareContext
-from fastmcp.tools.base import Tool
-from mcp_types import ListToolsRequest
-
 from aimonitor.core.exceptions import OptionalDependencyMissingError
-from aimonitor.core.event import MCPToolsCallEvent, MCPMessageKind, Status
+from aimonitor.core.event import (
+    BaseMCPEvent,
+    MCPMessageKind,
+    Status,
+    MCPToolsCallEvent,
+    MCPGetPromptEvent,
+    MCPReadResourceEvent,
+    MCPToolsListEvent,
+    MCPToolsDescribeEvent,
+    MCPUnknownEvent,
+)
 from aimonitor.utils.context import _mcp_message_context
 from aimonitor.utils.security import redact_sensitive_data
 from aimonitor.configs.config import get_settings
 from aimonitor.core.registry import registry
 
-from collections.abc import Awaitable, Callable
 from typing import Any, Sequence
 from pydantic import BaseModel
 import uuid
 import time
 
 try:
-    from fastmcp.server.middleware import (
+    from fastmcp.server.middleware.middleware import (
+        CallNext,
         Middleware,
         MiddlewareContext,
     )
     from fastmcp.server.dependencies import get_http_headers
+    from fastmcp.tools.base import Tool, ToolResult
+    from fastmcp.resources.base import ResourceResult
+    from fastmcp.prompts.base import PromptResult
+    from mcp_types import (
+        CallToolRequestParams,
+        GetPromptRequestParams,
+        ListToolsRequest,
+        ReadResourceRequestParams,
+    )
 except ModuleNotFoundError as e:
     raise OptionalDependencyMissingError(e.name) from e
 
 
 settings = get_settings()
-_CallNext = Callable[[MiddlewareContext[Any]], Awaitable[Any]]
+
+
+def _jsonable_result(result: Any) -> Any:
+    if isinstance(result, BaseModel):
+        return result.model_dump(mode="json")
+    return result
 
 
 def _keep_allowed_headers(
@@ -48,40 +68,80 @@ class AIMonitorFastMCPMiddleware(Middleware):
     async def on_message(
         self,
         context: MiddlewareContext[Any],
-        call_next: _CallNext,
+        call_next: CallNext[Any, Any],
     ) -> Any:
         timestamp = context.timestamp
         start_time = time.perf_counter()
-        event = MCPToolsCallEvent(
-            timestamp=timestamp,
+        method = getattr(context.message, "method", None)
+        event: BaseMCPEvent
+        match method:
+            case "tools/call":
+                event = MCPToolsCallEvent(timestamp=timestamp)
+                event.operation_category = "tools"
+            case "tools/list":
+                event = MCPToolsListEvent(timestamp=timestamp)
+                event.operation_category = "tools"
+            case "resources/read":
+                event = MCPReadResourceEvent(timestamp=timestamp)
+                event.operation_category = "resources"
+            case "prompts/get":
+                event = MCPGetPromptEvent(timestamp=timestamp)
+                event.operation_category = "prompts"
+            case "tools/describe":
+                event = MCPToolsDescribeEvent(timestamp=timestamp)
+                event.operation_category = "tools"
+            case _:
+                event = MCPUnknownEvent(timestamp=timestamp)
+                event.operation_category = "other"
+
+        event.mcp_method = method
+        event.message_kind = (
+            MCPMessageKind.NOTIFICATION
+            if context.type == "notification"
+            else MCPMessageKind.REQUEST
         )
         token = self.mcp_context.set(event)
-        # use try/except/finally
-        # on finally reset token since it went through all the dependency tree
         try:
             result = await call_next(context)
-            if isinstance(result, dict) and result.get("error", None):
-                event.error = str(result["error"])
-                event.status = Status.ERROR
-            else:
-                event.error = ""
-                event.status = Status.SUCCESS
+            if isinstance(event, MCPToolsCallEvent):
+                result_data = _jsonable_result(result)
+                error = (
+                    result_data.get("error")
+                    if isinstance(result_data, dict)
+                    else None
+                )
+                is_error = (
+                    isinstance(result_data, dict)
+                    and (
+                        result_data.get("is_error")
+                        or result_data.get("isError")
+                    )
+                )
+                if error or is_error:
+                    event.error = str(error or "Tool returned an error result")
+                    event.status = Status.ERROR
+                else:
+                    event.error = ""
+                    event.status = Status.SUCCESS
+            return result
         except Exception as exc:
-            event.error = str(exc)
-            event.status = Status.FAILURE
+            if isinstance(event, MCPToolsCallEvent):
+                event.error = str(exc)
+                event.status = Status.FAILURE
+            else:
+                event.metadata["error"] = str(exc)
             raise
         finally:
-            end_time = time.perf_counter()
-            event.delta = abs(end_time-start_time)
-            # emit MCPToolsCallEvent here
-            await registry.dispatch(events=[event])
-            self.mcp_context.reset(token)
-        return result
+            event.delta = time.perf_counter() - start_time
+            try:
+                await registry.dispatch(events=[event])
+            finally:
+                self.mcp_context.reset(token)
 
     async def on_request(
         self,
         context: MiddlewareContext[Any],
-        call_next: _CallNext,
+        call_next: CallNext[Any, Any],
     ) -> Any:
         """
         Catches headers, censors them, and populates them onto mcp message context
@@ -123,11 +183,13 @@ class AIMonitorFastMCPMiddleware(Middleware):
 
     async def on_call_tool(
         self,
-        context: MiddlewareContext[Any],
-        call_next: _CallNext,
-    ) -> Any:
+        context: MiddlewareContext[CallToolRequestParams],
+        call_next: CallNext[CallToolRequestParams, ToolResult],
+    ) -> ToolResult:
         fastmcp_ctx = context.fastmcp_context
         event = self.mcp_context.get()
+        if not isinstance(event, MCPToolsCallEvent):
+            raise RuntimeError("tools/call middleware has no MCPToolsCallEvent context")
         event.tool_name = context.message.name
         event.operation_category = "tools"
 
@@ -157,11 +219,7 @@ class AIMonitorFastMCPMiddleware(Middleware):
 
         result = await call_next(context)
         if settings.providers.fastmcp.capture.results:
-            captured_result = (
-                result.model_dump(mode="json")
-                if isinstance(result, BaseModel)
-                else result
-            )
+            captured_result = _jsonable_result(result)
             event.result = (
                 redact_sensitive_data(captured_result)
                 if isinstance(captured_result, dict)
@@ -169,11 +227,87 @@ class AIMonitorFastMCPMiddleware(Middleware):
             )
         return result
 
-
     async def on_list_tools(
-            self, 
-            context: MiddlewareContext[ListToolsRequest], call_next: CallNext[ListToolsRequest, Sequence[Tool]]
-        ) -> Sequence[Tool]:
+        self,
+        context: MiddlewareContext[ListToolsRequest],
+        call_next: CallNext[ListToolsRequest, Sequence[Tool]],
+    ) -> Sequence[Tool]:
         event = self.mcp_context.get()
+        if not isinstance(event, MCPToolsListEvent):
+            raise RuntimeError("tools/list middleware has no MCPToolsListEvent context")
         event.operation_category = "tools"
-        return await super().on_list_tools(context, call_next)
+        tools = await super().on_list_tools(context, call_next)
+        event.total_num_tools = len(tools)
+        if settings.providers.fastmcp.capture.results:
+            event.list_tools = [
+                {
+                    "name": tool.name,
+                    "description": tool.description or "",
+                    "input_schema": tool.parameters,
+                    "output_schema": tool.output_schema or {},
+                }
+                for tool in tools
+            ]
+        return tools
+
+    async def on_read_resource(
+        self,
+        context: MiddlewareContext[ReadResourceRequestParams],
+        call_next: CallNext[ReadResourceRequestParams, ResourceResult],
+    ) -> ResourceResult:
+        event = self.mcp_context.get()
+        if not isinstance(event, MCPReadResourceEvent):
+            raise RuntimeError(
+                "resources/read middleware has no MCPReadResourceEvent context"
+            )
+
+        event.operation_category = "resources"
+        event.uri = context.message.uri
+        fastmcp_ctx = context.fastmcp_context
+        if fastmcp_ctx is not None:
+            resource = await fastmcp_ctx.fastmcp.get_resource(event.uri)
+            if resource is not None:
+                event.name = resource.name
+                event.description = resource.description
+                event.mime_type = resource.mime_type
+
+        result = await super().on_read_resource(context, call_next)
+        event.size = sum(
+            len(content.content.encode("utf-8"))
+            if isinstance(content.content, str)
+            else len(content.content)
+            for content in result.contents
+        )
+        if event.mime_type is None:
+            event.mime_type = next(
+                (content.mime_type for content in result.contents if content.mime_type),
+                None,
+            )
+        return result
+
+    async def on_get_prompt(
+        self,
+        context: MiddlewareContext[GetPromptRequestParams],
+        call_next: CallNext[GetPromptRequestParams, PromptResult],
+    ) -> PromptResult:
+        event = self.mcp_context.get()
+        if not isinstance(event, MCPGetPromptEvent):
+            raise RuntimeError("prompts/get middleware has no MCPGetPromptEvent context")
+
+        event.operation_category = "prompts"
+        event.name = context.message.name
+        arguments = context.message.arguments
+        if settings.providers.fastmcp.capture.arguments and arguments is not None:
+            event.arguments = redact_sensitive_data(arguments)
+
+        fastmcp_ctx = context.fastmcp_context
+        if fastmcp_ctx is not None:
+            prompt = await fastmcp_ctx.fastmcp.get_prompt(event.name)
+            if prompt is not None:
+                event.title = prompt.title
+                event.description = prompt.description
+
+        result = await super().on_get_prompt(context, call_next)
+        if event.description is None:
+            event.description = result.description
+        return result

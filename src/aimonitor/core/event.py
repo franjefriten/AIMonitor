@@ -188,17 +188,20 @@ class MCPToolsListEvent(BaseMCPEvent):
     """
     tools/list mcp event
     """
-    total_num_tools: int
-    list_tools: list[dict[str, str | dict]] = Field(default=[], description="Save {'name': 'yadayada', 'arguments': {...} }")
+    total_num_tools: int | None = None
+    list_tools: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="Tool names, descriptions, and schemas returned by tools/list.",
+    )
 
 
 class MCPReadResourceEvent(BaseMCPEvent):
     """
     resources/read mcp event
     """
-    name: str
-    uri: str
-    decription: str | None = None
+    name: str = ""
+    uri: str = ""
+    description: str | None = None
     size: int | None = None
     mime_type: str | None = None
 
@@ -207,11 +210,21 @@ class MCPGetPromptEvent(BaseMCPEvent):
     """
     prompts/get mcp event
     """
-    name: str
+    name: str = ""
     title: str | None = None
     description: str | None = None
-    arguments: dict
+    arguments: dict[str, str] = Field(default_factory=dict)
 
+
+class MCPToolsDescribeEvent(BaseMCPEvent):
+    """
+    tools/describe mcp event
+    """
+
+class MCPUnknownEvent(BaseMCPEvent):
+    """
+    Unknown event to AIMonitor, moniker
+    """
 
 class MCPToolsCallEvent(BaseMCPEvent):
     """
