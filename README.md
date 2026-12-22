@@ -215,7 +215,7 @@ complete API and behavior.
 ```python
 from aimonitor.exporters.file import FileExporter
 from aimonitor.core.registry import registry
-from aimonitor.core.event import MCPEvent
+from aimonitor.core.event import MCPToolsCallEvent
 
 exporter = FileExporter(base_uri="./logs")
 await exporter.connect()
@@ -223,7 +223,7 @@ registry.register(exporter)
 
 # Monitored tool calls are exported automatically. Signals can also be
 # dispatched explicitly through the SDK registry:
-await registry.dispatch(MCPEvent(tool_name="manual_event"))
+await registry.dispatch(MCPToolsCallEvent(tool_name="manual_event"))
 ```
 
 ## 📚 Documentation

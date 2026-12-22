@@ -260,7 +260,7 @@ Implement `ProtocolExporter` for an exporter that only needs batch delivery:
 
 ```python
 from aimonitor.exporters.base import ProtocolExporter
-from aimonitor.core.event import BaseSignal, MCPEvent
+from aimonitor.core.event import BaseSignal, MCPToolsCallEvent
 from collections.abc import Sequence
 
 class CustomExporter(ProtocolExporter):
@@ -271,7 +271,7 @@ class CustomExporter(ProtocolExporter):
 # Register and use the SDK dispatch entrypoint.
 from aimonitor.core.registry import registry
 registry.register(CustomExporter())
-await registry.dispatch(MCPEvent(tool_name="example"))
+await registry.dispatch(MCPToolsCallEvent(tool_name="example"))
 ```
 
 Use `BaseExporter` instead when exporter health checks and recovery should be

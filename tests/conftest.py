@@ -2,7 +2,7 @@ import importlib
 import random
 import sys
 from datetime import datetime, timezone
-from aimonitor.core.event import MCPEvent , SpanEvent
+from aimonitor.core.event import MCPToolsCallEvent , SpanEvent
 import pytest
 
 from aimonitor.configs.config import get_settings
@@ -34,7 +34,7 @@ def isolate_runtime_instances(monkeypatch, request):
 
 
 def _generate_mcp_event():
-    return MCPEvent(
+    return MCPToolsCallEvent(
         tool_name="some_tool",
         args={"args": {"some_list": [random.randint(0, 10) for _ in range(10)]}},
         status="success",

@@ -486,24 +486,24 @@ The `ToolEvent` records the request or outbound execution operation observed by
 the client. The actual tool implementation may run locally, in a framework such
 as LangGraph or smolagents, or in an external MCP server.
 
-## Distinction between `ToolEvent` and `MCPEvent`
+## Distinction between `ToolEvent` and `MCPToolsCallEvent`
 
-`ToolEvent` and `MCPEvent` describe operations in opposite roles:
+`ToolEvent` and `MCPToolsCallEvent` describe operations in opposite roles:
 
 - `ToolEvent` is a **client-side/outbound** signal.
-- `MCPEvent` is a **server-side/inbound** signal.
+- `MCPToolsCallEvent` is a **server-side/inbound** signal.
 
 `ToolEvent` is intended for applications that call an LLM and receive a request
 to execute a tool. It is used whether the tool is local, framework-managed, or
 provided by an external MCP server. When present, `llm_call_id` associates the
 tool call with the client-side `LLMEvent`.
 
-`MCPEvent` continues to represent a call received by an MCP server. It is emitted
+`MCPToolsCallEvent` continues to represent a call received by an MCP server. It is emitted
 by the server while handling a request sent by an external MCP client. It has
 existing MCP fields and uses `trace_id` to correlate linked calls inside the
 MCP server.
 
-`MCPEvent` does not require `llm_call_id` or `tool_call_id`. AIMonitor does not
+`MCPToolsCallEvent` does not require `llm_call_id` or `tool_call_id`. AIMonitor does not
 assume which LLM, provider, model, or tool framework initiated the external
 request. It is also not guaranteed to receive such information in the MCP
 request. HTTP headers may provide a future request context, but that integration
@@ -518,16 +518,16 @@ Client application
 └── ToolEvent(s)
 
 MCP server
-└── MCPEvent(s)
+└── MCPToolsCallEvent(s)
 ```
 
 An MCP server does not need to emit `LLMEvent` merely because it received a call,
-and a client does not need to emit `MCPEvent` merely because it invoked a tool.
+and a client does not need to emit `MCPToolsCallEvent` merely because it invoked a tool.
 
-## `ToolEvent` and `MCPEvent` link
+## `ToolEvent` and `MCPToolsCallEvent` link
 
 There is no guaranteed link between a client-side `ToolEvent` and a server-side
-`MCPEvent` in the current implementation. AIMonitor cannot infer that an
+`MCPToolsCallEvent` in the current implementation. AIMonitor cannot infer that an
 outbound tool call reached a particular MCP server or that a received MCP call
 was produced by a specific `LLMEvent`.
 
@@ -541,7 +541,7 @@ X-AIMonitor-Tool-Call-ID: <tool-call-id>
 ```
 
 The MCP client would add these headers or metadata when invoking the server. The
-MCP server would validate, preserve, and attach them to the inbound `MCPEvent`
+MCP server would validate, preserve, and attach them to the inbound `MCPToolsCallEvent`
 and nested spans. The propagated IDs should remain correlation identifiers; they
 must not carry credentials or provider secrets.
 
@@ -551,12 +551,12 @@ same integration:
 ```text
 LLMEvent
 └── ToolEvent
-    └── MCPEvent
+    └── MCPToolsCallEvent
         └── nested MCP spans
 ```
 
 It should remain an optional propagation integration. It must not change the
-normal contracts of `LLMEvent`, `ToolEvent`, or `MCPEvent`, and one side must
+normal contracts of `LLMEvent`, `ToolEvent`, or `MCPToolsCallEvent`, and one side must
 work correctly if the other side does not propagate the identifiers. The initial
 implementation should therefore keep the two event families independent and
 correlate them only by explicit future protocol metadata.

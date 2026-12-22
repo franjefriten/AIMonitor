@@ -187,7 +187,7 @@ The final configuration must discover only packages below `src/aimonitor`.
 Before:
 
 ```python
-from core.event import MCPEvent
+from core.event import MCPToolsCallEvent
 from exporters.base import BaseExporter
 from configs.config import get_settings
 from telemetry.api import telemetry_producer
@@ -198,7 +198,7 @@ from bootstrap import initialize_monitor
 After:
 
 ```python
-from aimonitor.core.event import MCPEvent
+from aimonitor.core.event import MCPToolsCallEvent
 from aimonitor.exporters.base import BaseExporter
 from aimonitor.configs.config import get_settings
 from aimonitor.utils.logger import logger

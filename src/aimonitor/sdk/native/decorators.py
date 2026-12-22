@@ -32,7 +32,7 @@ def monitor_tool(
     ```
 
     This function will send to all subscribed exporters
-    - A tool execution (MCPEvent) event with:
+    - A tool execution (MCPToolsCallEvent) event with:
         - tool name
         - args
         - result
@@ -191,7 +191,7 @@ def track_tool_call_event(func: Callable) -> Callable | None:
     ```
 
     This function will send to all subscribed exporters
-    - A tool execution (MCPEvent) event with:
+    - A tool execution (MCPToolsCallEvent) event with:
         - tool name
         - args
         - result

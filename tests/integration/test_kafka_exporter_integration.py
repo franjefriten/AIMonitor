@@ -16,7 +16,7 @@ import json
 from aimonitor.core.event import Status
 import aimonitor.sdk.native.decorators as decorators_module
 from aimonitor.sdk.native.decorators import monitor_tool
-from aimonitor.core.event import MCPEvent
+from aimonitor.core.event import MCPToolsCallEvent
 from aimonitor.core.registry import ExporterRegistry
 from aimonitor.exporters.kafka import KafkaExporter, KafkaHealthProbe
 from aimonitor.configs.config import get_settings
@@ -73,8 +73,8 @@ async def kafka_sasl_container():
         )
 
 
-def _build_event(tool_name: str = "some_tool", status: Status = Status.SUCCESS, delta: float = 0.25) -> MCPEvent:
-    return MCPEvent(
+def _build_event(tool_name: str = "some_tool", status: Status = Status.SUCCESS, delta: float = 0.25) -> MCPToolsCallEvent:
+    return MCPToolsCallEvent(
         tool_name=tool_name,
         args={"arg": "value"},
         timestamp=datetime.now(timezone.utc),

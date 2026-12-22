@@ -12,11 +12,11 @@ All exporters receive batches through `ExporterRegistry`, but exporters differ i
 Use the registry as the normal integration point:
 
 ```python
-from aimonitor.core.event import MCPEvent
+from aimonitor.core.event import MCPToolsCallEvent
 from aimonitor.core.registry import registry
 
 await registry.dispatch(
-    MCPEvent(tool_name="fetch_customer", status="success")
+    MCPToolsCallEvent(tool_name="fetch_customer", status="success")
 )
 ```
 
@@ -122,7 +122,7 @@ AIMonitor defines these public signal families:
 
 | Signal | Model | Typical content |
 | --- | --- | --- |
-| Event | `MCPEvent` | Tool name, arguments, result, execution duration, status, error, and trace ID |
+| Event | `MCPToolsCallEvent` | Tool name, arguments, result, execution duration, status, error, and trace ID |
 | Span | `SpanEvent` | Parent span, trace ID, operation name, status, error, and duration |
 | Metric | `MetricEvent` | Name, numeric value, metric type, labels, environment, version, and unit |
 | Log | `LogEvent` | Message, level, source, environment, version, and metadata |
@@ -578,7 +578,7 @@ pip install -e ".[opentelemetry]"
 
 | AIMonitor signal | OpenTelemetry signal |
 | --- | --- |
-| `MCPEvent` | Root span |
+| `MCPToolsCallEvent` | Root span |
 | `SpanEvent` | Nested child span |
 | `MetricEvent` | Counter, histogram, or synchronous gauge |
 | `LogEvent` | Log record |
@@ -599,7 +599,7 @@ The exporter validates HTTP or HTTPS endpoints and rejects URLs with query strin
 
 ### Trace contract
 
-- `MCPEvent` becomes a span named `{span_prefix}.{tool_name}`.
+- `MCPToolsCallEvent` becomes a span named `{span_prefix}.{tool_name}`.
 - Its start and end timestamps derive from `timestamp` and `delta`.
 - Tool status, duration, error, and tool name are mapped to span attributes.
 - `args` and `result` are not exported by default.

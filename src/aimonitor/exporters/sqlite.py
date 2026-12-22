@@ -4,7 +4,7 @@ from aimonitor.core.exceptions import OptionalDependencyMissingError
 from aimonitor.core.event import (
     BaseSignal,
     SignalType,
-    MCPEvent,
+    MCPToolsCallEvent,
     LogEvent,
     MetricEvent,
     SpanEvent,
@@ -32,7 +32,7 @@ import types
 from typing import Any, Mapping, Union, get_args, get_origin
 
 SIGNAL_MODEL_MAP = {
-    SignalType.MCP: MCPEvent,
+    SignalType.MCP: MCPToolsCallEvent,
     SignalType.TOOL_CALL: ToolEvent,
     SignalType.LLM_CALL: LLMEvent,
     SignalType.LLM_STREAMING_CALL: LLMStreamingEvent,

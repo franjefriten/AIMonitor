@@ -4,7 +4,7 @@ from aimonitor.core.event import (
     LLMEvent,
     LLMStreamingEvent,
     LogEvent,
-    MCPEvent,
+    MCPToolsCallEvent,
     MetricEvent,
     SignalType,
     SpanEvent,
@@ -33,7 +33,7 @@ async def test_sqlite_persists_all_signal_types_across_reconnect(tmp_path):
         SignalType.SPAN: "integration_spans",
     }
     signals = [
-        MCPEvent(tool_name="integration-tool"),
+        MCPToolsCallEvent(tool_name="integration-tool"),
         ToolEvent(
             llm_call_id="llm-call",
             tool_name="lookup",

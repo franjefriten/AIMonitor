@@ -9,7 +9,7 @@ import time
 from uuid import uuid4
 
 from aimonitor.core.event import ( 
-    MCPEvent, 
+    MCPToolsCallEvent, 
     SignalType, 
     LogEvent, 
     MetricEvent, 
@@ -789,14 +789,14 @@ class ObservabilityAPI:
         metadata: dict[str, Any] | None = None,
         version: str = "",
         trace_id: str | None = None,
-    ) -> MCPEvent | None:
+    ) -> MCPToolsCallEvent | None:
         if not _is_signal_tracking_enabled(SignalType.MCP):
             logger.error(
                 """Events are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
             )
             return None
-        event = MCPEvent(
+        event = MCPToolsCallEvent(
             tool_name=tool_name,
             args=args or {},
             result=result,
@@ -997,7 +997,7 @@ class ObservabilityAPI:
             return trace.spans.get(current_span.parent_id)
         return None
     
-    def register_error(self, event: MCPEvent, msg: str) -> MCPEvent:
+    def register_error(self, event: MCPToolsCallEvent, msg: str) -> MCPToolsCallEvent:
         """
         When tool execution does not fail, but returns an 'error' or unwanted result, we can register it as an error in the span event.
         This method is meant to be used inside a decorator that tracks tool. an event must be parsed to this method, along with the error message. The method will then register the error in the current span event, if any.

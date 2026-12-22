@@ -6,7 +6,7 @@ import random
 from aimonitor.core.event import SignalType
 from aimonitor.exporters.file import FileExporter 
 from aimonitor.exporters.sqlite import SQLiteExporter
-from aimonitor.core.event import LLMEvent, LLMStreamingEvent, MCPEvent, ToolEvent
+from aimonitor.core.event import LLMEvent, LLMStreamingEvent, MCPToolsCallEvent, ToolEvent
 from aimonitor.core.exceptions import OptionalDependencyMissingError
 from tests.conftest import _generate_mcp_event, _generate_span_event
 

@@ -170,24 +170,64 @@ class BaseSignal(BaseModel):
         return data
 
 
-class MCPEvent(BaseSignal):
+# MCP 
+
+class BaseMCPEvent(BaseSignal):
     """
-    Basic MCPEvent class that all events inherit from.
+    Base MCP Event for every mcp request made (tools/call, notification/initialized, tools/list, etc.)
     """
-    event_type: SignalType = Field(default=SignalType.MCP, description="The kind of signal being emitted.")
+    event_type: SignalType = Field(default=SignalType.MCP, description="MCP type of signal")
+    session_id: Optional[str | None] = Field(default="", description="id of the session conection (HTTP, Websocket)") # Need to find a way
+    delta: float = Field(default=0.0, description="The execution time of the event.")
+    mcp_method: Optional[str | None] = None # "Type of mcp action/method: notification/initialized, tools/call, tools/list, etc."
+    operation_category: Optional[str | None] = None # "Type of operation such as tool, resource, prompt, lifecycle, etc."
+    message_kind: Optional[MCPMessageKind] = Field(default=MCPMessageKind.UNKNOWN)
+
+
+class MCPToolsListEvent(BaseMCPEvent):
+    """
+    tools/list mcp event
+    """
+    total_num_tools: int
+    list_tools: list[dict[str, str | dict]] = Field(default=[], description="Save {'name': 'yadayada', 'arguments': {...} }")
+
+
+class MCPReadResourceEvent(BaseMCPEvent):
+    """
+    resources/read mcp event
+    """
+    name: str
+    uri: str
+    decription: str | None = None
+    size: int | None = None
+    mime_type: str | None = None
+
+
+class MCPGetPromptEvent(BaseMCPEvent):
+    """
+    prompts/get mcp event
+    """
+    name: str
+    title: str | None = None
+    description: str | None = None
+    arguments: dict
+
+
+class MCPToolsCallEvent(BaseMCPEvent):
+    """
+    Event generated for an MCP tools/call operation.
+    """
     tool_name: str = Field(default="", description="The name of the tool that generated the event.")
     args: dict = Field(default_factory=dict, description="The arguments passed to the tool that generated the event.")
-    delta: float = Field(default=0.0, description="The execution time of the event.")
     status: Status = Field(default=Status.UNKNOWN, description="The status of the event.")
     error: str = Field(default="", description="The error message of the event if any.")
     result: Any = Field(default=None, description="The result of the event.")
     trace_id: str = Field(default_factory=lambda: str(uuid4()), description="The trace identifier shared with nested spans.")
-    event_type: SignalType = Field(default=SignalType.MCP, description="The kind of signal being emitted.")
-    session_id: Optional[str | None] = Field(default="", description="id of the session conection (HTTP, Websocket)") # Need to find a way
-    message_kind: Optional[MCPMessageKind] = Field(default=MCPMessageKind.UNKNOWN)
-    mcp_method: Optional[str | None] = None # "Type of mcp action/method: notification/initialized, tools/call, tools/list, etc."
-    operation_category: Optional[str | None] = None # "Type of operation such as tool, resource, prompt, lifecycle, etc."
 
+
+
+# Metrics and span events
+# TODO: Adapt and syncronize native api with fastmcp api
 
 class LogEvent(BaseSignal):
     event_type: SignalType = SignalType.LOG

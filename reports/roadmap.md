@@ -226,7 +226,7 @@ without installing any supported framework.
   - chains;
   - retrieval;
   - errors and cancellations.
-- Preserve the existing `MCPEvent` and decorator behavior for compatibility.
+- Preserve the existing `MCPToolsCallEvent` and decorator behavior for compatibility.
 - Use `contextvars` to propagate parent-child relationships across async tasks.
 - Define an adapter protocol with explicit `instrument()` and `uninstrument()`
   lifecycle methods.
@@ -439,7 +439,7 @@ framework.
 ### A2A event and context model
 
 - Define an A2A-specific event model rather than forcing agent communication
-  into `MCPEvent`.
+  into `MCPToolsCallEvent`.
 - Capture, when available:
   - source agent identity and role;
   - target or remote agent identity;
@@ -464,7 +464,7 @@ framework.
   - `a2a.delegation`.
 - Preserve the relationships between a workflow, request, task, message,
   status update, and artifact.
-- Keep `MCPEvent`, generic framework run events, and A2A events distinguishable
+- Keep `MCPToolsCallEvent`, generic framework run events, and A2A events distinguishable
   while allowing them to share trace and agent metadata.
 - Add context propagation for:
   - `trace_id`;

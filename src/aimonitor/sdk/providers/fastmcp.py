@@ -1,11 +1,17 @@
+from fastmcp.server.middleware.middleware import CallNext, MiddlewareContext
+from fastmcp.tools.base import Tool
+from mcp_types import ListToolsRequest
+
 from aimonitor.core.exceptions import OptionalDependencyMissingError
-from aimonitor.core.event import MCPEvent, MCPMessageKind, Status
+from aimonitor.core.event import MCPToolsCallEvent, MCPMessageKind, Status
 from aimonitor.utils.context import _mcp_message_context
 from aimonitor.utils.security import redact_sensitive_data
 from aimonitor.configs.config import get_settings
+from aimonitor.core.registry import registry
 
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, Sequence
+from pydantic import BaseModel
 import uuid
 import time
 
@@ -46,7 +52,7 @@ class AIMonitorFastMCPMiddleware(Middleware):
     ) -> Any:
         timestamp = context.timestamp
         start_time = time.perf_counter()
-        event = MCPEvent(
+        event = MCPToolsCallEvent(
             timestamp=timestamp,
         )
         token = self.mcp_context.set(event)
@@ -67,7 +73,8 @@ class AIMonitorFastMCPMiddleware(Middleware):
         finally:
             end_time = time.perf_counter()
             event.delta = abs(end_time-start_time)
-            # TODO: emit MCPEvent HERE!!!
+            # emit MCPToolsCallEvent here
+            await registry.dispatch(events=[event])
             self.mcp_context.reset(token)
         return result
 
@@ -122,30 +129,51 @@ class AIMonitorFastMCPMiddleware(Middleware):
         fastmcp_ctx = context.fastmcp_context
         event = self.mcp_context.get()
         event.tool_name = context.message.name
-        event.operation_category = "tool"
+        event.operation_category = "tools"
 
         if fastmcp_ctx:
             tool = await fastmcp_ctx.fastmcp.get_tool(context.message.name)
-            mcp_tool = tool.to_mcp_tool()
-            event.metadata.update(
-                {
-                    "input_schema": getattr(
-                        mcp_tool,
-                        "input_schema",
-                        getattr(mcp_tool, "inputSchema", None),
-                    ),
-                    "output_schema": getattr(
-                        mcp_tool,
-                        "output_schema",
-                        getattr(mcp_tool, "outputSchema", None),
-                    ),
-                    "description": mcp_tool.description,
-                }
-            )
+            if tool:
+                mcp_tool = tool.to_mcp_tool()
+                event.metadata.update(
+                    {
+                        "input_schema": getattr(
+                            mcp_tool,
+                            "input_schema",
+                            getattr(mcp_tool, "inputSchema", None),
+                        ),
+                        "output_schema": getattr(
+                            mcp_tool,
+                            "output_schema",
+                            getattr(mcp_tool, "outputSchema", None),
+                        ),
+                        "description": mcp_tool.description,
+                    }
+                )
 
         arguments = context.message.arguments
         if settings.providers.fastmcp.capture.arguments and arguments is not None:
             event.args = redact_sensitive_data(arguments)
 
         result = await call_next(context)
+        if settings.providers.fastmcp.capture.results:
+            captured_result = (
+                result.model_dump(mode="json")
+                if isinstance(result, BaseModel)
+                else result
+            )
+            event.result = (
+                redact_sensitive_data(captured_result)
+                if isinstance(captured_result, dict)
+                else captured_result
+            )
         return result
+
+
+    async def on_list_tools(
+            self, 
+            context: MiddlewareContext[ListToolsRequest], call_next: CallNext[ListToolsRequest, Sequence[Tool]]
+        ) -> Sequence[Tool]:
+        event = self.mcp_context.get()
+        event.operation_category = "tools"
+        return await super().on_list_tools(context, call_next)

@@ -17,7 +17,7 @@ from aimonitor.core.event import (
     LLMStreamingEvent,
     LogEvent,
     LogStatus,
-    MCPEvent,
+    MCPToolsCallEvent,
     MetricEvent,
     MetricType,
     SignalType,
@@ -244,7 +244,7 @@ class OpenTelemetryExporter(BaseExporter):
         for event in event_batch:
             if event.event_type == SignalType._INNER:
                 continue
-            if isinstance(event, MCPEvent) and self.traces_enabled:
+            if isinstance(event, MCPToolsCallEvent) and self.traces_enabled:
                 self._export_root_span(event)
             elif isinstance(event, ToolEvent) and self.traces_enabled:
                 self._export_tool_call(event)
@@ -257,7 +257,7 @@ class OpenTelemetryExporter(BaseExporter):
             elif isinstance(event, LogEvent) and self.logs_enabled:
                 self._record_log(event)
 
-    def _export_root_span(self, event: MCPEvent) -> None:
+    def _export_root_span(self, event: MCPToolsCallEvent) -> None:
         trace_id = event.trace_id
         state = self._trace_state(trace_id)
         tool_name = event.tool_name or "healthcheck"

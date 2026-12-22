@@ -13,7 +13,7 @@ import pytest
 from aimonitor.core.event import (
     LogEvent,
     LogStatus,
-    MCPEvent,
+    MCPToolsCallEvent,
     MetricEvent,
     MetricType,
     SpanEvent,
@@ -70,7 +70,7 @@ async def test_opentelemetry_exporter_sends_authenticated_signals_to_collector()
         await exporter.connect()
         await exporter.export(
             [
-                MCPEvent(
+                MCPToolsCallEvent(
                     tool_name=f"otel_collector_e2e_trace_{run_id}",
                     args={},
                     result={},
@@ -186,7 +186,7 @@ async def test_opentelemetry_exporter_builds_private_nested_trace(monkeypatch):
         status=Status.FAILURE,
         error="nested failure",
     )
-    root = MCPEvent(
+    root = MCPToolsCallEvent(
         trace_id=trace_id,
         tool_name="successful_tool",
         args={"secret": "not exported"},
@@ -395,7 +395,7 @@ async def test_opentelemetry_exporter_authenticates_with_bearer_token(
             await exporter.connect()
             await exporter.export(
                 [
-                    MCPEvent(
+                    MCPToolsCallEvent(
                         tool_name="authenticated-tool",
                         args={},
                         result={},

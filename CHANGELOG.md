@@ -30,7 +30,7 @@ All notable changes to this project are documented in this file.
 - Correct exporter method invocation and support async export implementations.
 - Make `ExporterRegistry.shutdown()` asynchronous and cancel worker tasks cleanly.
 - Fix registry shutdown so queued events complete before exit.
-- Correct issues in MCPEvent schema validation and improve event logging.
+- Correct issues in MCPToolsCallEvent schema validation and improve event logging.
 - Fix incorrect imports in exporter modules.
 
 ### Changed

@@ -39,7 +39,7 @@ tool execution and produces monitoring signals through the shared registry. It a
 
 ### `core.event`
 
-`MCPEvent` is the shared event model with fields such as:
+`MCPToolsCallEvent` is the shared event model with fields such as:
 
 - `tool_name`
 - `args`
@@ -64,7 +64,7 @@ Persists events in SQLite tables, useful for local debugging and simple storage.
 
 ### `PrometheusExporter`
 
-Exposes `MetricEvent` signals as Prometheus counters, gauges, or histograms. It does not export raw `MCPEvent`, log, or span payloads; if one of those signals needs to produce a Prometheus observation, instrumentation should emit a corresponding `MetricEvent`.
+Exposes `MetricEvent` signals as Prometheus counters, gauges, or histograms. It does not export raw `MCPToolsCallEvent`, log, or span payloads; if one of those signals needs to produce a Prometheus observation, instrumentation should emit a corresponding `MetricEvent`.
 
 Each metric name has one stable metric type and label-name set for the lifetime of the exporter. Counter events increment by their value and reject negative increments; gauge events set the current value; histogram events observe the value.
 
@@ -73,7 +73,7 @@ See [built-in exporters](./exporters.md) for the purpose, supported signals, and
 ### `OpenTelemetryExporter`
 
 Exports enabled AIMonitor signals over OTLP/HTTP using private OpenTelemetry providers.
-It represents `MCPEvent` and nested `SpanEvent` values as correlated spans,
+It represents `MCPToolsCallEvent` and nested `SpanEvent` values as correlated spans,
 records `MetricEvent` values with counters, histograms, or gauges, and exports
 `LogEvent` values as OTel log records. It must not replace application-global
 OpenTelemetry providers. Sensitive event fields such as `args`, `result`, and

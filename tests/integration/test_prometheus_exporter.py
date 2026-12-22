@@ -14,7 +14,7 @@ from prometheus_client import CollectorRegistry, generate_latest
 
 import aimonitor.sdk.native.observability as observability_module
 from aimonitor.sdk.native.decorators import monitor_tool
-from aimonitor.core.event import LogEvent, MCPEvent, MetricEvent, MetricType, SpanEvent
+from aimonitor.core.event import LogEvent, MCPToolsCallEvent, MetricEvent, MetricType, SpanEvent
 from aimonitor.core.registry import ExporterRegistry
 from aimonitor.exporters.prometheus import PrometheusExporter
 
@@ -203,7 +203,7 @@ async def test_prometheus_exporter_ignores_non_metric_signals():
 
     await exporter.export(
         [
-            MCPEvent(tool_name="sample_tool"),
+            MCPToolsCallEvent(tool_name="sample_tool"),
             LogEvent(message="not a metric", source="test"),
             SpanEvent(operation_name="sample_operation"),
         ]

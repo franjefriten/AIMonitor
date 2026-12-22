@@ -29,7 +29,7 @@ The exporter must not assume that the application created a global provider or r
 
 | AIMonitor signal | OpenTelemetry representation |
 | --- | --- |
-| `MCPEvent` | Root span for tool execution |
+| `MCPToolsCallEvent` | Root span for tool execution |
 | `SpanEvent` | Child or nested span in the same trace |
 | `MetricEvent` | OpenTelemetry metric according to `MetricType` |
 | `LogEvent` | OpenTelemetry log record |
@@ -41,7 +41,7 @@ The exporter must not assume that the application created a global provider or r
 - The destination is configured through AIMonitor.
 - Exporters have distinct contracts: Kafka publishes AIMonitor events to topics, Prometheus exposes numerical aggregates for scraping, and OpenTelemetry converts enabled signals to OTLP.
 - A trace includes the root tool-execution span and nested `SpanEvent` spans.
-- `MCPEvent` and `SpanEvent` share an AIMonitor correlation key. The SDK creates OTel IDs and the exporter stores mappings between internal and OTel span IDs.
+- `MCPToolsCallEvent` and `SpanEvent` share an AIMonitor correlation key. The SDK creates OTel IDs and the exporter stores mappings between internal and OTel span IDs.
 - `args` and `result` are not exported by default because they may contain sensitive data.
 - `MetricEvent` uses `Counter.add`, `Histogram.record`, and the synchronous `Gauge.set`.
 - The synchronous Gauge is available from `opentelemetry-api`/`opentelemetry-sdk` 1.23.0 and became concrete in 1.24.0. The package minimum is 1.24.0 for Python below 3.14 and 1.35.0 for Python 3.14 or newer.
@@ -55,7 +55,7 @@ The exporter must not assume that the application created a global provider or r
 
 1. Define policy for high-cardinality labels and series.
 2. Define instrument descriptions and validate names and units.
-3. Bound pending `SpanEvent` values that arrive before a root `MCPEvent`, and define behavior for missing parents or incomplete traces.
+3. Bound pending `SpanEvent` values that arrive before a root `MCPToolsCallEvent`, and define behavior for missing parents or incomplete traces.
 4. Separate local readiness from remote export failures and expose SDK delivery failures in health snapshots.
 
 ## 3. Optional dependency compatibility
@@ -97,7 +97,7 @@ Recommendations:
 
 The existing [`OpenTelemetryExporter`](../src/aimonitor/exporters/opentelemetry.py):
 
-- Works only with `MCPEvent`.
+- Works only with `MCPToolsCallEvent`.
 - Gets a tracer through `trace.get_tracer()`, so it depends on the global provider.
 - Does not create private `TracerProvider`, `MeterProvider`, or `LoggerProvider`.
 - Does not configure processors, readers, or OTLP exporters.
@@ -180,11 +180,11 @@ Do not register the private provider globally. Keep handles so `close()` can flu
 
 ### Signal routing
 
-Dispatch concrete event types rather than assuming every signal has `MCPEvent` fields:
+Dispatch concrete event types rather than assuming every signal has `MCPToolsCallEvent` fields:
 
 ```python
 for event in event_batch:
-    if isinstance(event, MCPEvent):
+    if isinstance(event, MCPToolsCallEvent):
         self._export_tool_span(event)
     elif isinstance(event, SpanEvent):
         self._export_nested_span(event)
@@ -257,9 +257,9 @@ self.otel_logger = self._logger_provider.get_logger("aimonitor")
 
 The existing `Trace` IDs include operation names and cannot be passed directly as OTel IDs. Preserve them as internal correlation keys and let the OTel SDK generate valid OTel IDs.
 
-The common event contract should add `trace_id` to `MCPEvent`; `SpanEvent` already has it.
+The common event contract should add `trace_id` to `MCPToolsCallEvent`; `SpanEvent` already has it.
 
-- Top-level `SpanEvent` values (`parent_id is None`) attach to the root `MCPEvent` span.
+- Top-level `SpanEvent` values (`parent_id is None`) attach to the root `MCPToolsCallEvent` span.
 - Deeper spans attach to the `SpanEvent` identified by `parent_id`.
 - Do not use `metadata` as a replacement for typed correlation fields.
 

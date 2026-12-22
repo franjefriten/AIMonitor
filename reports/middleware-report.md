@@ -280,7 +280,7 @@ conformance tests.
 
 ### Event model
 
-A2A events should be distinct from `MCPEvent` and generic framework runs:
+A2A events should be distinct from `MCPToolsCallEvent` and generic framework runs:
 
 - `a2a.request`;
 - `a2a.task`;

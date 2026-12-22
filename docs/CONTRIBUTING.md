@@ -100,7 +100,7 @@ Example:
 from collections.abc import Sequence
 
 from aimonitor.exporters.base import ProtocolExporter
-from aimonitor.core.event import BaseSignal, MCPEvent
+from aimonitor.core.event import BaseSignal, MCPToolsCallEvent
 
 class MyExporter(ProtocolExporter):
     async def export(self, event_batch: Sequence[BaseSignal]) -> None:
@@ -111,7 +111,7 @@ class MyExporter(ProtocolExporter):
 # Register and dispatch through the SDK registry.
 from aimonitor.core.registry import registry
 registry.register(MyExporter())
-await registry.dispatch(MCPEvent(tool_name="example"))
+await registry.dispatch(MCPToolsCallEvent(tool_name="example"))
 ```
 
 `ProtocolExporter` requires only `export()`. Instances implementing only
@@ -215,7 +215,7 @@ async def test_file_exporter_creates_file():
     exporter = FileExporter(base_uri=tmp_path)
     await exporter.connect()
   
-    event = MCPEvent(...)
+    event = MCPToolsCallEvent(...)
     await exporter.export([event])
   
     files = list(tmp_path.glob("*.jsonl"))
