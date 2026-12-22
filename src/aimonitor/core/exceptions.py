@@ -84,7 +84,7 @@ class OptionalDependencyMissingError(AIMonitorError, ImportError):
     Exception raised when an optional dependency required by the AIMonitor application is missing.
     This exception should be raised whenever an optional package or module is not installed but is needed for certain functionality.
     """
-    def __init__(self, dependency_name: str):
+    def __init__(self, dependency_name: str | None):
         self.dependency_name = dependency_name
         super().__init__(f"Optional dependency missing: {dependency_name}")
 

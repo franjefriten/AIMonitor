@@ -39,14 +39,14 @@ def _is_signal_tracking_enabled(signal_type: SignalType) -> bool:
     if not tracking.enabled:
         return False
     return {
-        SignalType.MCPTOOL: tracking.track_mcptools,
+        SignalType.MCP: tracking.track_mcp,
         SignalType.LOG: tracking.track_logs,
         SignalType.METRIC: tracking.track_metrics,
         SignalType.SPAN: tracking.track_spans,
         SignalType.LLM_CALL: tracking.track_tokens,
         SignalType.LLM_STREAMING_CALL: tracking.track_tokens,
         SignalType.TOOL_CALL: tracking.track_tool_calls,
-        SignalType._INNER: tracking.track_mcptools,
+        SignalType._INNER: tracking.track_mcp,
     }[signal_type]
 
 
@@ -790,7 +790,7 @@ class ObservabilityAPI:
         version: str = "",
         trace_id: str | None = None,
     ) -> MCPEvent | None:
-        if not _is_signal_tracking_enabled(SignalType.MCPTOOL):
+        if not _is_signal_tracking_enabled(SignalType.MCP):
             logger.error(
                 """Events are not being tracked by aimonitor due to environment configuration. 
                 Check env vars or .yaml/.json config file"""
@@ -805,7 +805,7 @@ class ObservabilityAPI:
             delta=delta,
             timestamp=timestamp or datetime.now(timezone.utc),
             metadata=metadata or {},
-            event_type=SignalType.MCPTOOL,
+            event_type=SignalType.MCP,
             version=version,
             trace_id=trace_id or str(uuid4()),
         )

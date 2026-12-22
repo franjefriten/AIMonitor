@@ -248,7 +248,7 @@ async def test_context_tracking_flags_are_independent(
     tracking.enabled = enabled
     tracking.track_tokens = tokens
     tracking.track_tool_calls = tools
-    tracking.track_mcptools = False
+    tracking.track_mcp = False
 
     if mode == "sync":
         with monitor.llm_call() as call:
@@ -274,7 +274,7 @@ async def test_direct_and_generic_llm_events_respect_master_and_signal_flags(mon
     spy = SpyRegistry()
     monkeypatch.setattr(observability, "registry", spy)
     tracking = get_settings().tracking
-    tracking.track_mcptools = False
+    tracking.track_mcp = False
 
     await monitor.emit_event(LLMEvent())
     await monitor.emit_event(ToolEvent(llm_call_id="call", tool_name="lookup"))

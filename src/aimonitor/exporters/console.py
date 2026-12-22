@@ -17,7 +17,7 @@ class ConsoleExporter(BaseExporter):
     Basic exporter that prints events to the console. This exporter is primarily intended for debugging and development purposes, allowing developers to see the events being processed in real-time.
     """
     SUPPORTED_SIGNALS = {
-        SignalType.MCPTOOL,
+        SignalType.MCP,
         SignalType.TOOL_CALL,
         SignalType.LLM_CALL,
         SignalType.LLM_STREAMING_CALL,

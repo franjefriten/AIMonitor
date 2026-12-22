@@ -24,7 +24,7 @@ async def test_sqlite_persists_all_signal_types_across_reconnect(tmp_path):
     )
     database_path = tmp_path / "integration.sqlite"
     table_names = {
-        SignalType.MCPTOOL: "integration_mcp_tools",
+        SignalType.MCP: "integration_mcp",
         SignalType.TOOL_CALL: "integration_tool_calls",
         SignalType.LLM_CALL: "integration_llm_calls",
         SignalType.LLM_STREAMING_CALL: "integration_llm_streams",

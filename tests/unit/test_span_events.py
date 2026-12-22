@@ -12,7 +12,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def enable_span_tracking():
-    get_settings().tracking.track_mcptools = True
+    get_settings().tracking.track_mcp = True
     get_settings().tracking.track_metrics = True
     get_settings().tracking.track_spans = True
 
@@ -45,7 +45,7 @@ async def test_span_tracking_is_independent_and_respects_master_switch(
     tracking = get_settings().tracking
     tracking.enabled = enabled
     tracking.track_spans = spans
-    tracking.track_mcptools = mcp
+    tracking.track_mcp = mcp
 
     if asynchronous:
         async with monitor.aspan("test") as span:

@@ -31,7 +31,7 @@ defaults.
 ```bash
 AIMONITOR__APP__ENV_CODE=DEV
 AIMONITOR__TRACKING__TRACK_METRICS=true
-AIMONITOR__TRACKING__TRACK_MCPTOOLS=true
+AIMONITOR__TRACKING__TRACK_MCP=true
 AIMONITOR__TRACKING__TRACK_LOGS=true
 AIMONITOR__HEALTH__HEALTHCHECK_ENABLED=true
 AIMONITOR__HEALTH__HEALTHCHECK_INTERVAL=60
@@ -44,7 +44,7 @@ AIMONITOR__EXPORTERS__PROMETHEUS__ENABLED=true
 AIMONITOR__EXPORTERS__PROMETHEUS__URL=http://localhost:9000
 AIMONITOR__EXPORTERS__PROMETHEUS__BEARER_TOKEN=...
 AIMONITOR__EXPORTERS__SQLITE__URI=./aimonitor.sqlite
-AIMONITOR__EXPORTERS__SQLITE__TABLES__MCP_TOOL=aimonitor_mcp_tool
+AIMONITOR__EXPORTERS__SQLITE__TABLES__MCP=aimonitor_mcp
 AIMONITOR__EXPORTERS__SQLITE__TABLES__TOOL_CALL=aimonitor_tool_call
 AIMONITOR__EXPORTERS__SQLITE__TABLES__LLM_CALL=aimonitor_llm_call
 AIMONITOR__EXPORTERS__SQLITE__TABLES__LLM_STREAMING_CALL=aimonitor_llm_streaming_call
@@ -99,7 +99,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_mcptools: true
+  track_mcp: true
   track_logs: true
   track_spans: true
   track_tokens: true
@@ -172,7 +172,7 @@ await settings.load_from_yaml("config.yaml")
   "tracking": {
     "enabled": true,
     "track_metrics": true,
-    "track_mcptools": true,
+    "track_mcp": true,
     "track_logs": true,
     "track_spans": true,
     "track_tokens": true,
@@ -224,7 +224,7 @@ The most relevant defaults are:
 | `app`                      | `logger_level`         | `INFO`                                                     |
 | `tracking`                 | `enabled`              | `true`                                                     |
 | `tracking`                 | `track_metrics`        | `false`                                                    |
-| `tracking`                 | `track_mcptools`       | `false`                                                    |
+| `tracking`                 | `track_mcp`       | `false`                                                    |
 | `tracking`                 | `track_logs`           | `false`                                                    |
 | `tracking`                 | `track_spans`          | `false`                                                    |
 | `tracking`                 | `track_tokens`         | `false`                                                    |

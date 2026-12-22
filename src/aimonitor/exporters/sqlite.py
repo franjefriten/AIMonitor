@@ -19,7 +19,7 @@ from datetime import datetime
 from enum import Enum
 
 SIGNAL_TABLE_SUFFIX = {
-    SignalType.MCPTOOL: "mcp_tool",
+    SignalType.MCP: "mcp",
     SignalType.TOOL_CALL: "tool_call",
     SignalType.LLM_CALL: "llm_call",
     SignalType.LLM_STREAMING_CALL: "llm_streaming_call",
@@ -32,7 +32,7 @@ import types
 from typing import Any, Mapping, Union, get_args, get_origin
 
 SIGNAL_MODEL_MAP = {
-    SignalType.MCPTOOL: MCPEvent,
+    SignalType.MCP: MCPEvent,
     SignalType.TOOL_CALL: ToolEvent,
     SignalType.LLM_CALL: LLMEvent,
     SignalType.LLM_STREAMING_CALL: LLMStreamingEvent,
@@ -44,7 +44,7 @@ SIGNAL_MODEL_MAP = {
 class SQLiteExporter(BaseDatabaseExporter):
 
     SUPPORTED_SIGNALS = {
-        SignalType.MCPTOOL,
+        SignalType.MCP,
         SignalType.TOOL_CALL,
         SignalType.LLM_CALL,
         SignalType.LLM_STREAMING_CALL,

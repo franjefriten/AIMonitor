@@ -291,7 +291,7 @@ Exceptions and logs should not expose credentials. In particular:
 Example:
 
 ```text
-Kafka delivery failed for event 7f... (topic=aimonitor-mcptools)
+Kafka delivery failed for event 7f... (topic=aimonitor-mcp)
 ```
 
 Avoid logging the complete Kafka configuration or serialized event payload by

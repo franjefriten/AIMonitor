@@ -27,7 +27,7 @@ class AsyncWritable(Protocol):
 class FileExporter(BaseExporter):
 
     SUPPORTED_SIGNALS = {
-        SignalType.MCPTOOL,
+        SignalType.MCP,
         SignalType.TOOL_CALL,
         SignalType.LLM_CALL,
         SignalType.LLM_STREAMING_CALL,

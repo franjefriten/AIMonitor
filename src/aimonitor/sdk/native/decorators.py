@@ -21,7 +21,7 @@ def monitor_tool(
     ) -> Callable:
     """
     Decorator used to monitor general tools executed by agents. Must be used as a wrapper
-    around the mcp tool, completely agonostic to the underlying sdk.
+    around an MCP tool, completely agonostic to the underlying sdk.
     
     Example
     ```python
@@ -94,7 +94,7 @@ def monitor_tool(
                     error_message = result.get("error", "")
 
                 try:
-                    if settings.tracking.enabled and settings.tracking.track_mcptools:
+                    if settings.tracking.enabled and settings.tracking.track_mcp:
                         logger.info(f"Emiting tool execution event for {func.__name__}")
                         await monitor.emit_tool_execution_event(
                             tool_name=func.__name__,
@@ -180,7 +180,7 @@ async def record_log(
 def track_tool_call_event(func: Callable) -> Callable | None: 
     """
     Decorator used to monitor general tools executed by agents. Must be used as a wrapper
-    around the mcp tool, completely agonostic to the underlying sdk.
+    around an MCP tool, completely agonostic to the underlying sdk.
     
     Example
     ```python
@@ -242,7 +242,7 @@ def track_tool_call_event(func: Callable) -> Callable | None:
                 status = "error"
                 error_message = result.get("error", "")
             try:
-                if settings.tracking.enabled and settings.tracking.track_mcptools:
+                if settings.tracking.enabled and settings.tracking.track_mcp:
                     await monitor.emit_tool_execution_event(
                         tool_name=func.__name__,
                         args=safe_args,
@@ -266,7 +266,7 @@ def track_tool_metrics(
     ) -> Callable:
     """
     Decorator used to monitor general tools executed by agents. Must be used as a wrapper
-    around the mcp tool, completely agonostic to the underlying sdk.
+    around an MCP tool, completely agonostic to the underlying sdk.
     
     Example
     ```python

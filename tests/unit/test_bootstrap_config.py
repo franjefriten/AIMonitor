@@ -31,7 +31,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_mcptools: false
+  track_mcp: false
   track_logs: true
 exporters:
   prometheus:
@@ -60,7 +60,7 @@ exporters:
     settings.reset()
     await settings.load_from_yaml(config_path)
 
-    assert settings.tracking.track_mcptools is False
+    assert settings.tracking.track_mcp is False
     assert settings.exporters.prometheus.enabled is True
     assert settings.exporters.prometheus.url is not None
     assert str(settings.exporters.prometheus.url).startswith("http://localhost:9000")
@@ -220,7 +220,7 @@ def test_sqlite_table_names_load_from_nested_environment(monkeypatch):
     settings = AIMonitorSettings()
 
     assert settings.exporters.sqlite.tables.llm_call == "custom_llm_calls"
-    assert settings.exporters.sqlite.tables.mcp_tool == "aimonitor_mcp_tool"
+    assert settings.exporters.sqlite.tables.mcp == "aimonitor_mcp"
     assert settings.exporters.sqlite.tables.log == "aimonitor_log"
 
 
@@ -231,7 +231,7 @@ def test_sqlite_table_names_must_be_unique():
                 "exporters": {
                     "sqlite": {
                         "tables": {
-                            "mcp_tool": "signals",
+                            "mcp": "signals",
                             "log": "signals",
                         }
                     }
@@ -252,7 +252,7 @@ async def test_initialize_monitor_passes_sqlite_table_names_from_config(tmp_path
                         "enabled": True,
                         "uri": str(database_path),
                         "tables": {
-                            "mcp_tool": "custom_mcp_tools",
+                            "mcp": "custom_mcp",
                             "tool_call": "custom_tool_calls",
                             "llm_call": "custom_llm_calls",
                             "llm_streaming_call": "custom_llm_streams",
@@ -276,7 +276,7 @@ async def test_initialize_monitor_passes_sqlite_table_names_from_config(tmp_path
 
         assert exporter.dsn == settings.exporters.sqlite.uri
         assert exporter.table_names == {
-            SignalType.MCPTOOL: "custom_mcp_tools",
+            SignalType.MCP: "custom_mcp",
             SignalType.TOOL_CALL: "custom_tool_calls",
             SignalType.LLM_CALL: "custom_llm_calls",
             SignalType.LLM_STREAMING_CALL: "custom_llm_streams",
@@ -302,7 +302,7 @@ exporters:
     max_in_flight_requests_per_connection: 3
     buffer_timeout: 2.5
     topics:
-      event: "aimonitor.mcptools"
+      event: "aimonitor.mcp"
       tool_call: "aimonitor.tool_calls"
       llm_call: "aimonitor.llm_calls"
       llm_streaming_call: "aimonitor.llm_streams"
@@ -332,7 +332,7 @@ exporters:
     assert settings.exporters.kafka.group_id == "aimonitor-test-group"
     assert settings.exporters.kafka.max_in_flight_requests_per_connection == 3
     assert settings.exporters.kafka.buffer_timeout == 2.5
-    assert settings.exporters.kafka.topics.event == "aimonitor.mcptools"
+    assert settings.exporters.kafka.topics.event == "aimonitor.mcp"
     assert settings.exporters.kafka.topics.tool_call == "aimonitor.tool_calls"
     assert settings.exporters.kafka.topics.llm_call == "aimonitor.llm_calls"
     assert (
@@ -697,7 +697,7 @@ exporters:
 
 def test_nested_environment_variables_populate_settings(monkeypatch):
     monkeypatch.setenv("AIMONITOR__APP__ENV_CODE", "stg")
-    monkeypatch.setenv("AIMONITOR__TRACKING__TRACK_MCPTOOLS", "false")
+    monkeypatch.setenv("AIMONITOR__TRACKING__TRACK_MCP", "false")
     monkeypatch.setenv("AIMONITOR__HEALTH__HEALTHCHECK_INTERVAL", "25")
     monkeypatch.setenv(
         "AIMONITOR__SECURITY__SENSITIVE_KEYS", "Password, custom_token"
@@ -706,7 +706,7 @@ def test_nested_environment_variables_populate_settings(monkeypatch):
     settings = AIMonitorSettings()
 
     assert settings.app.env_code == "STG"
-    assert settings.tracking.track_mcptools is False
+    assert settings.tracking.track_mcp is False
     assert settings.health.healthcheck_interval == 25
     assert settings.security.sensitive_keys == {"password", "custom_token"}
     assert set(AIMonitorSettings.model_fields) == {
@@ -715,6 +715,7 @@ def test_nested_environment_variables_populate_settings(monkeypatch):
         "health",
         "security",
         "exporters",
+        "providers"
     }
     assert not hasattr(settings, "telemetry")
 

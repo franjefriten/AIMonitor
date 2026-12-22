@@ -135,7 +135,7 @@ async def test_writes_to_sqlite():
         async with sqlite_exporter.client.connect() as connection:
             count = await connection.scalar(
                 select(func.count()).select_from(
-                    sqlite_exporter.tables[SignalType.MCPTOOL]
+                    sqlite_exporter.tables[SignalType.MCP]
                 )
             )
             assert count == batch_length * batches
@@ -323,7 +323,7 @@ async def test_sqlite_quotes_custom_table_names_and_binds_signal_values():
     custom_table_name = 'events"; DROP TABLE aimonitor_log;--'
     exporter = SQLiteExporter(
         dsn=":memory:",
-        table_names={SignalType.MCPTOOL: custom_table_name},
+        table_names={SignalType.MCP: custom_table_name},
     )
     event = _generate_mcp_event().model_copy(
         update={"tool_name": "value'); DROP TABLE aimonitor_log;--"}
@@ -335,7 +335,7 @@ async def test_sqlite_quotes_custom_table_names_and_binds_signal_values():
         assert exporter.client is not None
         async with exporter.client.connect() as connection:
             stored_tool_name = await connection.scalar(
-                select(exporter.tables[SignalType.MCPTOOL].c.tool_name)
+                select(exporter.tables[SignalType.MCP].c.tool_name)
             )
             log_table_row_count = await connection.scalar(
                 select(func.count()).select_from(exporter.tables[SignalType.LOG])
@@ -343,7 +343,7 @@ async def test_sqlite_quotes_custom_table_names_and_binds_signal_values():
 
         assert stored_tool_name == event.tool_name
         assert log_table_row_count == 0
-        assert exporter.table_names[SignalType.MCPTOOL] == custom_table_name
+        assert exporter.table_names[SignalType.MCP] == custom_table_name
     finally:
         await exporter.close()
 

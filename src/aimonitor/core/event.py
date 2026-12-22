@@ -71,7 +71,7 @@ class SignalType(str, Enum):
     - llm_streaming_call: a streaming LLM usage signal.
     - inner: an internal SDK signal related to the health of the SDK, not meant for user consumption.
     """
-    MCPTOOL = "mcp_tool"
+    MCP = "mcp"
     LOG = "log"
     METRIC = "metric"
     SPAN = "span"
@@ -80,6 +80,16 @@ class SignalType(str, Enum):
     LLM_STREAMING_CALL = "llm_streaming_call"
     TOOL_CALL = "tool_call"
 
+
+class MCPMessageKind(str, Enum):
+    """
+    Kind of mcp message:
+    - request
+    - notification
+    """
+    REQUEST = "request"
+    NOTIFICATION = "notification"
+    UNKNOWN = "unknown"
 
 # Health
 
@@ -150,20 +160,21 @@ class BaseSignal(BaseModel):
                 event_type = (
                     event_type_field.default
                     if event_type_field is not None
-                    else SignalType.MCPTOOL
+                    else SignalType.MCP
                 )
             if isinstance(event_type, Enum):
                 event_type = event_type.value
             if not isinstance(event_type, str):
-                event_type = SignalType.MCPTOOL.value
+                event_type = SignalType.MCP.value
             data["id"] = f"{event_type}-{uuid4()}"
         return data
+
 
 class MCPEvent(BaseSignal):
     """
     Basic MCPEvent class that all events inherit from.
     """
-    event_type: SignalType = Field(default=SignalType.MCPTOOL, description="The kind of signal being emitted.")
+    event_type: SignalType = Field(default=SignalType.MCP, description="The kind of signal being emitted.")
     tool_name: str = Field(default="", description="The name of the tool that generated the event.")
     args: dict = Field(default_factory=dict, description="The arguments passed to the tool that generated the event.")
     delta: float = Field(default=0.0, description="The execution time of the event.")
@@ -171,7 +182,11 @@ class MCPEvent(BaseSignal):
     error: str = Field(default="", description="The error message of the event if any.")
     result: Any = Field(default=None, description="The result of the event.")
     trace_id: str = Field(default_factory=lambda: str(uuid4()), description="The trace identifier shared with nested spans.")
-    event_type: SignalType = Field(default=SignalType.MCPTOOL, description="The kind of signal being emitted.")
+    event_type: SignalType = Field(default=SignalType.MCP, description="The kind of signal being emitted.")
+    session_id: Optional[str | None] = Field(default="", description="id of the session conection (HTTP, Websocket)") # Need to find a way
+    message_kind: Optional[MCPMessageKind] = Field(default=MCPMessageKind.UNKNOWN)
+    mcp_method: Optional[str | None] = None # "Type of mcp action/method: notification/initialized, tools/call, tools/list, etc."
+    operation_category: Optional[str | None] = None # "Type of operation such as tool, resource, prompt, lifecycle, etc."
 
 
 class LogEvent(BaseSignal):

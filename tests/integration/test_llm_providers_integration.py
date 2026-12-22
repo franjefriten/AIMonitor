@@ -95,7 +95,7 @@ async def _check_response(collector, response, provider, tokens, tools):
     tracking.enabled = True
     tracking.track_tokens = tokens
     tracking.track_tool_calls = tools
-    tracking.track_mcptools = False
+    tracking.track_mcp = False
 
     async with monitor.allm_call() as call:
         assert call.record_usage(response)

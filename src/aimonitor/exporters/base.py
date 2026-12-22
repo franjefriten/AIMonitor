@@ -39,7 +39,7 @@ class BaseExporter(ABC):
     Base class for all exporters. This class defines the interface that all exporters must implement.
     """
     SUPPORTED_SIGNALS: set[SignalType] = {
-        SignalType.MCPTOOL,
+        SignalType.MCP,
         SignalType.TOOL_CALL,
         SignalType.LLM_CALL,
         SignalType.LLM_STREAMING_CALL,

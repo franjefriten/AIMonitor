@@ -39,7 +39,7 @@ settings = get_settings()
 def _build_topic_map(topics: dict[SignalType, str] | None = None) -> dict[SignalType, str]:
     configured_topics = topics or {}
     return {
-        SignalType.MCPTOOL: configured_topics.get(SignalType.MCPTOOL, ""),
+        SignalType.MCP: configured_topics.get(SignalType.MCP, ""),
         SignalType.TOOL_CALL: configured_topics.get(SignalType.TOOL_CALL, ""),
         SignalType.LLM_CALL: configured_topics.get(SignalType.LLM_CALL, ""),
         SignalType.LLM_STREAMING_CALL: configured_topics.get(

@@ -46,11 +46,11 @@ _SECRET_REFERENCE_PATTERN = re.compile(r"\$secrets\.([A-Za-z_][A-Za-z0-9_]*)")
 _ENV_CODE_ALIASES = ("env", "envCode", "env-code", "env_code", "environment")
 _LOGGER_LEVEL_ALIASES = ("log", "logger", "log-level", "log_level", "logLevel")
 _TRACK_METRICS_ALIASES = ("metrics", "track_metrics", "trackMetrics", "track-metrics")
-_TRACK_MCPTOOLS_ALIASES = (
-    "mcptools",
-    "track_mcptools",
-    "trackMcpTools",
-    "track-mcptools",
+_TRACK_MCP_ALIASES = (
+    "mcp",
+    "track_mcp",
+    "trackMcp",
+    "track-mcp",
 )
 _TRACK_LOGS_ALIASES = ("logs", "track_logs", "trackLogs", "track-logs")
 _TRACK_SPANS_ALIASES = ("spans", "track_spans", "trackSpans", "track-spans")
@@ -273,10 +273,10 @@ class TrackingSettings(ConfigModel):
         validation_alias=AliasChoices(*_TRACK_METRICS_ALIASES),
         description="Whether metrics are tracked",
     )
-    track_mcptools: bool = Field(
+    track_mcp: bool = Field(
         default=False,
-        validation_alias=AliasChoices(*_TRACK_MCPTOOLS_ALIASES),
-        description="Whether MCP tool events are tracked",
+        validation_alias=AliasChoices(*_TRACK_MCP_ALIASES),
+        description="Whether MCP events are tracked",
     )
     track_logs: bool = Field(
         default=False,
@@ -460,9 +460,9 @@ class FileExporterSettings(ConfigModel):
 
 
 class SQLiteTableSettings(ConfigModel):
-    mcp_tool: str = Field(
-        default="aimonitor_mcp_tool",
-        validation_alias=AliasChoices("mcp_tool", "event"),
+    mcp: str = Field(
+        default="aimonitor_mcp",
+        validation_alias=AliasChoices("mcp", "event"),
     )
     tool_call: str = "aimonitor_tool_call"
     llm_call: str = "aimonitor_llm_call"
@@ -481,7 +481,7 @@ class SQLiteTableSettings(ConfigModel):
     @model_validator(mode="after")
     def validate_unique_table_names(self) -> "SQLiteTableSettings":
         names = [
-            self.mcp_tool,
+            self.mcp,
             self.tool_call,
             self.llm_call,
             self.llm_streaming_call,

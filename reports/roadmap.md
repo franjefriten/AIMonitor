@@ -314,7 +314,7 @@ without installing any supported framework.
 ### Exit criteria
 
 - The core package runs without any framework dependency installed.
-- FastMCP tool calls can be captured through middleware without changing their
+- FastMCP calls can be captured through middleware without changing their
   response or exception behavior.
 - LangChain runs, model calls, tools, and retrievers share stable parent-child
   correlation.

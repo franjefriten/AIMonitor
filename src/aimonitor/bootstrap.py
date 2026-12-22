@@ -35,7 +35,7 @@ async def initialize_monitor(config_path: str | Path | None = None) -> AIMonitor
             SQLiteExporter(
                 settings.exporters.sqlite.uri,
                 table_names={
-                    SignalType.MCPTOOL: settings.exporters.sqlite.tables.mcp_tool,
+                    SignalType.MCP: settings.exporters.sqlite.tables.mcp,
                     SignalType.TOOL_CALL: settings.exporters.sqlite.tables.tool_call,
                     SignalType.LLM_CALL: settings.exporters.sqlite.tables.llm_call,
                     SignalType.LLM_STREAMING_CALL: (
@@ -66,7 +66,7 @@ async def initialize_monitor(config_path: str | Path | None = None) -> AIMonitor
                 batch_size=settings.exporters.kafka.producer.batch_size or 10,
                 buffer_timeout=settings.exporters.kafka.buffer_timeout if settings.exporters.kafka.buffer_timeout is not None else 1.0,
                 topics={
-                    SignalType.MCPTOOL: kafka_topics.get("event") or "",
+                    SignalType.MCP: kafka_topics.get("event") or "",
                     SignalType.TOOL_CALL: kafka_topics.get("tool_call") or "",
                     SignalType.LLM_CALL: kafka_topics.get("llm_call") or "",
                     SignalType.LLM_STREAMING_CALL: (

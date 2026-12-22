@@ -252,7 +252,7 @@ from aimonitor.core.registry import registry
 exporter = SQLiteExporter(
     dsn="./aimonitor.sqlite",
     table_names={
-        SignalType.MCPTOOL: "application_mcp_tools",
+        SignalType.MCP: "application_mcp",
         SignalType.TOOL_CALL: "application_tool_calls",
         SignalType.LLM_CALL: "application_llm_calls",
         SignalType.LLM_STREAMING_CALL: "application_llm_streams",
@@ -279,7 +279,7 @@ exporters:
     enabled: true
     uri: "./aimonitor.sqlite"
     tables:
-      mcp_tool: "application_mcp_tools"
+      mcp: "application_mcp"
       tool_call: "application_tool_calls"
       llm_call: "application_llm_calls"
       llm_streaming_call: "application_llm_streams"
@@ -290,8 +290,8 @@ exporters:
 
 ### Contract
 
-- Supports MCP tool, tool call, LLM call, streaming LLM call, log, metric, and span signals.
-- Creates one table per supported signal model. Names are configurable under `exporters.sqlite.tables`; defaults follow the `aimonitor_<signal>` pattern, such as `aimonitor_mcp_tool` and `aimonitor_llm_streaming_call`.
+- Supports MCP, tool call, LLM call, streaming LLM call, log, metric, and span signals.
+- Creates one table per supported signal model. Names are configurable under `exporters.sqlite.tables`; defaults follow the `aimonitor_<signal>` pattern, such as `aimonitor_mcp` and `aimonitor_llm_streaming_call`.
 - Enables SQLite WAL journal mode.
 - Uses `ON CONFLICT(id) DO UPDATE` for primary-key conflicts.
 - Commits after each export batch.
@@ -465,7 +465,7 @@ exporters:
       username: "$secrets.KAFKA_USERNAME"
       password: "$secrets.KAFKA_PASSWORD"
     topics:
-      event: "aimonitor.mcp_tools"
+      event: "aimonitor.mcp"
       metric: "aimonitor.metrics"
       span: "aimonitor.spans"
       log: "aimonitor.logs"
@@ -666,7 +666,7 @@ from aimonitor.exporters.base import BaseExporter
 
 
 class AuditExporter(BaseExporter):
-    SUPPORTED_SIGNALS = {SignalType.MCPTOOL, SignalType.LOG}
+    SUPPORTED_SIGNALS = {SignalType.MCP, SignalType.LOG}
 
     def __init__(self):
         self.connected = False

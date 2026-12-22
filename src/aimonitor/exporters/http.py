@@ -14,7 +14,7 @@ class WebhookExporter(HTTPBaseExporter):
     """
 
     SUPPORTED_SIGNALS = {
-        SignalType.MCPTOOL,
+        SignalType.MCP,
         SignalType.TOOL_CALL,
         SignalType.LLM_CALL,
         SignalType.LLM_STREAMING_CALL,

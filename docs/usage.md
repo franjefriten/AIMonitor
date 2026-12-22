@@ -53,7 +53,7 @@ AIMonitor supports environment variables, `.env` files, and runtime YAML/JSON fi
 ```bash
 AIMONITOR__APP__ENV_CODE=DEV
 AIMONITOR__TRACKING__TRACK_METRICS=true
-AIMONITOR__TRACKING__TRACK_MCPTOOLS=true
+AIMONITOR__TRACKING__TRACK_MCP=true
 AIMONITOR__TRACKING__TRACK_LOGS=true
 AIMONITOR__TRACKING__TRACK_SPANS=true
 AIMONITOR__HEALTH__HEALTHCHECK_ENABLED=true
@@ -91,7 +91,7 @@ When the relevant tracking options are enabled, the decorator records:
 `tracking.enabled` is the master switch for the public observability APIs.
 Each signal also requires its own opt-in flag. In particular,
 `tracking.track_spans` controls synchronous and asynchronous spans separately
-from `tracking.track_mcptools`; it defaults to `false`.
+from `tracking.track_mcp`; it defaults to `false`.
 
 ## LLM usage tracking
 
@@ -111,7 +111,7 @@ tracking:
 Both flags default to `false`. `track_tokens` controls the entire LLM call
 event, including its status and latency, not just its token counts.
 `tracking.enabled: false` disables both types.
-`track_mcptools` controls MCP tool execution events separately. If only
+`track_mcp` controls MCP execution events separately. If only
 `track_tool_calls` is enabled, each tool event retains its `llm_call_id`, but
 the corresponding LLM event is not exported.
 
@@ -274,7 +274,7 @@ exporter = KafkaExporter(
     batch_size=2048,
     buffer_timeout=1.0,
     topics={
-        SignalType.MCPTOOL: "aimonitor.mcp_tools",
+        SignalType.MCP: "aimonitor.mcp",
         SignalType.TOOL_CALL: "aimonitor.tool_calls",
         SignalType.LLM_CALL: "aimonitor.llm_calls",
         SignalType.LLM_STREAMING_CALL: "aimonitor.llm_streams",
@@ -298,7 +298,7 @@ app:
 tracking:
   enabled: true
   track_metrics: true
-  track_mcptools: true
+  track_mcp: true
   track_logs: true
   track_spans: true
   track_tokens: true
@@ -313,7 +313,7 @@ exporters:
     enabled: true
     bootstrap_servers: "localhost:9092"
     topics:
-      event: "aimonitor.mcp_tools"
+      event: "aimonitor.mcp"
       tool_call: "aimonitor.tool_calls"
       llm_call: "aimonitor.llm_calls"
       llm_streaming_call: "aimonitor.llm_streams"

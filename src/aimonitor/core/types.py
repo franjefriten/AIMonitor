@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Annotated, Any, TypeAlias, get_args, get_origin
+from aimonitor.core.exceptions import OptionalDependencyMissingError
 
 # 1. Static Type Aliases (only evaluated by mypy/pyright/IDE, zero runtime cost)
 if TYPE_CHECKING:
@@ -139,7 +140,7 @@ def _load_openai() -> ProviderTypes:
         )
     except ModuleNotFoundError as exc:
         if exc.name != "openai":
-            raise
+            raise OptionalDependencyMissingError(exc.name) from exc
         return ProviderTypes(provider="openai", installed=False)
 
 
@@ -192,7 +193,7 @@ def _load_anthropic() -> ProviderTypes:
         )
     except ModuleNotFoundError as exc:
         if exc.name != "anthropic":
-            raise
+            raise OptionalDependencyMissingError(exc.name) from exc
         return ProviderTypes(provider="anthropic", installed=False)
 
 

@@ -62,7 +62,7 @@ registry.register(exporter)
 # Query events later
 import aiosqlite
 async with aiosqlite.connect("./aimonitor.sqlite") as db:
-    async with db.execute("SELECT * FROM aimonitor_mcp_tool") as cursor:
+    async with db.execute("SELECT * FROM aimonitor_mcp") as cursor:
         events = await cursor.fetchall()
         print(f"Total events: {len(events)}")
 ```
@@ -81,7 +81,7 @@ registry.register(exporter)
 
 # Metrics available at http://localhost:9000/metrics
 # - mcp_total_calls_total (counter by tool_name and status)
-# - mcp_tool_duration_seconds (histogram by tool_name)
+# - tool_execution_duration_seconds (histogram by tool_name)
 ```
 
 ## OpenTelemetry export
@@ -199,7 +199,7 @@ from aimonitor.exporters.kafka import KafkaExporter
 from aimonitor.core.registry import registry
 
 exporter = KafkaExporter(
-    topic="aimonitor-mcptools",
+    topic="aimonitor-mcp",
     kafka_configs={
         "bootstrap.servers": "localhost:9092",
         "group.id": "aimonitor-group"

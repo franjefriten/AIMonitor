@@ -7,7 +7,7 @@ from aimonitor.configs.config import get_settings
 
 @pytest.mark.asyncio
 async def test_tool_monitoring_workflow():
-    get_settings().tracking.track_mcptools = True
+    get_settings().tracking.track_mcp = True
     get_settings().tracking.track_metrics = True
     # 1. Store in a buffer all captured events
     captured_events = []
