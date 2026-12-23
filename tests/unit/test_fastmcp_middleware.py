@@ -1,9 +1,12 @@
 from collections.abc import Awaitable
-from typing import Any, Generator, Sequence, List
+from typing import Any, Generator, Sequence, List, Literal
 from enum import Enum
 import pytest
 import asyncio
 from dataclasses import dataclass, field
+from types import SimpleNamespace
+import uuid
+import importlib
 
 from aimonitor.core.event import BaseSignal
 from aimonitor.sdk.providers.fastmcp import AIMonitorFastMCPMiddleware
@@ -14,7 +17,8 @@ from aimonitor.core.event import (
     BaseMCPEvent, 
     MCPMessageKind,
     MCPToolsCallEvent,
-    MCPToolsListEvent
+    MCPToolsListEvent,
+    MCPInitializeEvent
 )
 
 fastmcp = pytest.importorskip("fastmcp")
@@ -23,10 +27,12 @@ from fastmcp.server.middleware import MiddlewareContext, CallNext
 from fastmcp.server.middleware import Middleware
 from fastmcp.tools.base import Tool
 
+
 @dataclass 
 class Params:
     name: str
     arguments: dict
+
 
 @dataclass
 class Message:
@@ -34,6 +40,67 @@ class Message:
     id: int
     method: str
     params: dict | Params
+
+
+@dataclass
+class StatefulHeaders:
+    method: Literal["POST", "PUT", "GET", "DELETE"]
+    host: str
+    authorization: str
+    mcp_protocol_version: str = "2025-11-25"
+    mcp_session_id: str | None = field(default_factory=lambda: str(uuid.uuid4()))
+    content_type: str = "application/json"
+    accept: str = "application/json, text/event-stream"
+
+    def to_headers(self) -> dict[str, str]:
+        headers = {
+            "Host": self.host,
+            "Authorization": self.authorization,
+            "MCP-Protocol-Version": self.mcp_protocol_version,
+            "Accept": self.accept,
+        }
+        if self.method in ("POST", "PUT"):
+            headers["Content-Type"] = self.content_type
+        if self.mcp_session_id is not None:
+            headers["MCP-Session-Id"] = self.mcp_session_id
+        return headers
+
+# BEWARE: In 2025-11-25 a major change occured that changed MCP protocol a lot
+# We have to keep compatibility for both cases stateful and stateless
+
+from dataclasses import dataclass, field
+from typing import Literal
+
+
+@dataclass
+class StatelessHeaders:
+    method: Literal["POST"]
+    host: str
+    authorization: str
+    mcp_method: str
+    mcp_name: str | None = None
+    mcp_params: dict[str, str] = field(default_factory=dict)
+    mcp_protocol_version: str = "2026-07-28"
+    content_type: str = "application/json"
+    accept: str = "application/json, text/event-stream"
+
+    def to_headers(self) -> dict[str, str]:
+        headers = {
+            "Host": self.host,
+            "Content-Type": self.content_type,
+            "Accept": self.accept,
+            "Authorization": self.authorization,
+            "MCP-Protocol-Version": self.mcp_protocol_version,
+            "Mcp-Method": self.mcp_method,
+        }
+        if self.mcp_name is not None:
+            headers["Mcp-Name"] = self.mcp_name
+        for key, value in self.mcp_params.items():
+            headers[f"Mcp-Param-{key}"] = value
+        return headers
+
+
+settings = get_settings()
 
 
 @pytest.mark.asyncio
@@ -270,4 +337,101 @@ async def test_disabled_event_skips_middleware_hooks():
 
     assert result is response
     assert registry._queue is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.fastmcp
+async def test_on_request_headers_allowed_censored(monkeypatch):
+    settings.providers.fastmcp.capture.allowed_headers = ["content-type", "authorization"]
+    headers = StatefulHeaders(
+        method="POST",
+        authorization="Bearer {0}".format(str(uuid.uuid4())),
+        host="localhost"
+    )
+    msg = Message(
+        jsonrpc = "2.0",
+        id = 1,
+        method = "initialize",
+        params = {
+            "protocolVersion": "2025-11-25",
+            "capabilities": { 
+                "roots": {
+                    "listChanged": True
+                    }
+                },
+            "flag": True
+        }
+    )
+    ctx: MiddlewareContext = MiddlewareContext(
+        message = msg,
+        method = "initialize",
+        fastmcp_context=SimpleNamespace(
+            request_context=object(),
+            request_id="test-request",
+            session_id="test-session",
+        ),
+    )
+    event_sack: List[BaseSignal] = []
+
+    class SpyCallNext(CallNext):
+        def __call__(self, context: MiddlewareContext[Any]) -> Awaitable[Any]:
+            class AwaitableClass(Awaitable):
+                def __init__(self) -> None:
+                    super().__init__()
+
+                def __await__(self) -> Generator[Any, Any, Any]:
+                    return self._call().__await__()
+
+                async def _call(self):
+                    if hasattr(context.message, "params") and context.message.params.get("flag", False) == True:
+                        return True
+                    else:
+                        return False
+            return AwaitableClass()
+
+    class SpyExporter(BaseExporter):
+
+        async def export(self, event_batch: Sequence[BaseSignal] | BaseSignal) -> None:
+            if isinstance(event_batch, Sequence):
+                event_sack.extend(event_batch)
+            else:
+                print("appending...")
+                event_sack.append(event_batch)
+
+        async def healthcheck(self) -> bool:
+            return True
+
+        async def describe(self) -> dict[str, Any]:
+            return {}
+
+        async def recover(self) -> bool:
+            return True        
+
+
+    spy_exporter = SpyExporter()
+    fastmcp_dependencies = importlib.import_module("aimonitor.sdk.providers.fastmcp")
+    monkeypatch.setattr(
+        fastmcp_dependencies,
+        "get_http_headers",
+        lambda *, include_all=False: headers.to_headers(),
+    )
+    registry.start_workers()
+    registry.register(exporter=spy_exporter)
+    fastmcp_middleware = AIMonitorFastMCPMiddleware()
+    result = await fastmcp_middleware(
+        context=ctx,
+        call_next=SpyCallNext()
+    )
+    if registry._queue:
+        await registry._queue.join()
+    assert result is True
+    assert len(event_sack) == 1
+    assert isinstance(event_sack[0], MCPInitializeEvent)
+    assert event_sack[0].mcp_method == "initialize"
+    assert event_sack[0].message_kind == MCPMessageKind.NOTIFICATION
+    captured_headers = event_sack[0].metadata["headers"]
+    assert {key.lower(): value for key, value in captured_headers.items()} == {
+        "authorization": "********",
+        "content-type": "application/json",
+    }
 

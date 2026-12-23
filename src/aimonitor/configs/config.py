@@ -340,6 +340,7 @@ class SecuritySettings(ConfigModel):
             "api_key",
             "secret",
             "apikey",
+            "authorization",
             "access_token",
             "client_secret",
             "private_key",
