@@ -435,3 +435,87 @@ async def test_on_request_headers_allowed_censored(monkeypatch):
         "content-type": "application/json",
     }
 
+
+@pytest.mark.asyncio
+@pytest.mark.fastmcp
+async def test_on_request_does_not_read_headers_when_capture_disabled(monkeypatch):
+    settings.providers.fastmcp.capture.headers = False
+    middleware = AIMonitorFastMCPMiddleware()
+    event = MCPInitializeEvent()
+    token = middleware.mcp_context.set(event)
+    context = MiddlewareContext(
+        message=Message(jsonrpc="2.0", id=1, method="initialize", params={}),
+        method="initialize",
+        fastmcp_context=SimpleNamespace(
+            request_context=object(),
+            request_id="test-request",
+            session_id="test-session",
+        ),
+    )
+
+    def fail_if_headers_are_read(*, include_all=False):
+        pytest.fail("get_http_headers should not be called when capture is disabled")
+
+    monkeypatch.setattr(
+        importlib.import_module("aimonitor.sdk.providers.fastmcp"),
+        "get_http_headers",
+        fail_if_headers_are_read,
+    )
+
+    async def call_next(context):
+        return "continued"
+
+    try:
+        result = await middleware.on_request(context, call_next)
+    finally:
+        middleware.mcp_context.reset(token)
+
+    assert result == "continued"
+    assert "headers" not in event.metadata
+
+
+@pytest.mark.asyncio
+@pytest.mark.fastmcp
+async def test_on_request_empty_header_allowlist_captures_nothing(monkeypatch):
+    settings.providers.fastmcp.capture.headers = True
+    settings.providers.fastmcp.capture.allowed_headers = []
+    middleware = AIMonitorFastMCPMiddleware()
+    event = MCPInitializeEvent()
+    token = middleware.mcp_context.set(event)
+    context = MiddlewareContext(
+        message=Message(jsonrpc="2.0", id=1, method="initialize", params={}),
+        method="initialize",
+        fastmcp_context=SimpleNamespace(
+            request_context=object(),
+            request_id="test-request",
+            session_id="test-session",
+        ),
+    )
+    headers_requested = []
+    headers = {
+        "Authorization": "Bearer test-token",
+        "X-Not-Allowed": "not-captured",
+    }
+
+    def get_headers(*, include_all=False):
+        headers_requested.append(include_all)
+        return headers
+
+    monkeypatch.setattr(
+        importlib.import_module("aimonitor.sdk.providers.fastmcp"),
+        "get_http_headers",
+        get_headers,
+    )
+
+    async def call_next(context):
+        return "continued"
+
+    try:
+        result = await middleware.on_request(context, call_next)
+    finally:
+        middleware.mcp_context.reset(token)
+
+    assert result == "continued"
+    assert headers_requested == [True]
+    assert event.metadata["headers"] == {}
+

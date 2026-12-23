@@ -25,7 +25,7 @@ def isolate_runtime_instances(monkeypatch, request):
         settings.tracking.track_tool_calls = True
         settings.health.healthcheck_enabled = True
 
-    if module_name == "test_fastmcp_middleware":
+    if request.node.get_closest_marker("fastmcp") is not None:
         fastmcp = settings.providers.fastmcp
         fastmcp.enabled = True
         fastmcp.events.tools = True
