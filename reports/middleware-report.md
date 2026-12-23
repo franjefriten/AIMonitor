@@ -23,16 +23,17 @@ before releasing a compatibility range.
 
 | Integration | Initial target | Preferred mechanism | Primary API risk |
 | --- | --- | --- | --- |
-| FastMCP | >=2.9.0; verify >=4.0.0 behavior | Native `Middleware` | Hook and typed-result changes |
+| FastMCP | >=3.0,<5.0; 4.x primary, 3.x compatibility; 2.x unsupported | Native `Middleware` | Hook and request-context changes |
 | LangChain | Current `langchain-core` callback API; CI matrix | `BaseCallbackHandler` | Parent/child runs and streaming |
 | smolagents | >=1.6.0; verify current telemetry extras | OpenTelemetry/OpenInference | Span semantics vary by version |
 | Official A2A SDK | 1.0 protocol plus SDK 0.3 compatibility | Client interceptors plus server request handlers | 0.3/1.0 migration and transport differences |
 
-The current ecosystem shows FastMCP middleware from 2.9.0, newer FastMCP 4.x
-dispatch and multi-round behavior, LangChain callback handlers in
-`langchain_core`, an official smolagents OpenInference/OpenTelemetry
-instrumentor, and official `a2a-sdk` support for protocol 1.0 and 0.3
-compatibility.
+FastMCP 4.x is the primary middleware target, with a compatibility shim for
+FastMCP 3.x. FastMCP 2.x is outside the supported range; the optional dependency
+is constrained to `fastmcp>=3.0,<5.0`. The broader ecosystem also includes
+LangChain callback handlers in `langchain_core`, an official smolagents
+OpenInference/OpenTelemetry instrumentor, and official `a2a-sdk` support for
+protocol 1.0 and 0.3 compatibility.
 
 ## Common integration contract
 
@@ -75,10 +76,9 @@ flowchart LR
 
 ### Research findings
 
-FastMCP exposes middleware in version 2.9.0. Middleware forms a bidirectional
-pipeline: the first-added middleware is first on entry and last on exit.
-`call_next(context)` continues the chain and omitting it rejects or stops the
-operation.
+FastMCP middleware forms a bidirectional pipeline: the first-added middleware
+is first on entry and last on exit. `call_next(context)` continues the chain and
+omitting it rejects or stops the operation.
 
 The hook hierarchy is:
 
@@ -107,6 +107,27 @@ Multi-round or elicitation tools can perform multiple complete middleware
 rounds. A round that asks for input returns an `InputRequiredToolResult` and
 must not be classified as an error. The adapter should correlate rounds without
 assuming that every tool call has exactly one terminal result.
+
+### Compatibility policy
+
+FastMCP 4.x is the primary target; FastMCP 3.x is supported through the
+compatibility shim, and FastMCP 2.x is not supported. FastMCP 4 middleware can
+expose typed request parameters whose `meta` is empty while the request-level
+metadata and negotiated protocol version are available from
+`context.fastmcp_context.request_context`. The adapter therefore falls back to
+the request context when the message itself has no protocol version. Legacy
+`initialize` requests continue to supply their version through message params.
+FastMCP 4 also provides `on_discover` for the stateless `server/discover`
+request; FastMCP 3.x does not dispatch that hook. The adapter records discovery
+only when its dedicated `events.discovery` setting is enabled and captures the
+response only when result capture is enabled.
+
+The focused middleware suite passes on FastMCP 3.0.0 (8 passed, 3 skipped),
+FastMCP 3.4.17 (8 passed, 3 skipped), and FastMCP 4.2.10 (11 passed). Stateless
+protocol and discovery tests use `pytest.mark.skipif` when the protocol version
+or FastMCP hook is unavailable. On 4.2.10, integration tests verify stateless
+tool calls and `server/discover`, including protocol-version capture and the
+absence of a session ID.
 
 ### Pre-process
 
@@ -171,9 +192,10 @@ non-operation traffic or timing that cannot be duplicated.
 ### FastMCP tests
 
 Cover success, tool exception, validation failure, authentication rejection,
-cancellation, notification, malformed request, resource and prompt operations,
-mounted servers, HTTP and stdio contexts, multi-round input, nested calls,
-typed-result preservation and duplicate instrumentation.
+cancellation, notification, legacy initialization, stateless discovery,
+malformed request, resource and prompt operations, mounted servers, HTTP and
+stdio contexts, multi-round input, nested calls, typed-result preservation and
+duplicate instrumentation.
 
 ## LangChain
 
@@ -415,6 +437,8 @@ FastMCP events regardless of the other options.
 
 - `tools`, `resources` and `prompts` select their respective operation events.
 - `notifications` selects notifications, which do not expect responses.
+- `discovery` selects the FastMCP 4 `server/discover` request used by stateless
+  clients. It is distinct from legacy `initialize` and defaults to disabled.
 - `other_requests` selects requests outside those operation categories and
   requests that fail before an enabled operation can be reached, such as a
   validation failure. Coverage depends on the FastMCP version.
@@ -467,6 +491,7 @@ payload capture, and capture settings do not enable event categories.
 ## Official sources
 
 - [FastMCP Middleware documentation](https://gofastmcp.com/docs/servers/middleware)
+- [MCP 2026 Discovery method](https://modelcontextprotocol.io/specification/2026-07-28/server/discover)
 - [FastMCP Python Context API](https://gofastmcp.com/docs/python-sdk/fastmcp-server-context)
 - [LangChain `BaseCallbackHandler` reference](https://reference.langchain.com/python/langchain-core/callbacks/base/BaseCallbackHandler)
 - [LangChain callback source](https://github.com/langchain-ai/langchain/blob/master/libs/core/langchain_core/callbacks/base.py)

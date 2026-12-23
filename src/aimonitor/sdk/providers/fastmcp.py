@@ -1,9 +1,5 @@
-from fastmcp.server.middleware.middleware import CallNext, MiddlewareContext
-from mcp_types import InitializeRequest, InitializeResult
-
 from aimonitor.core.exceptions import (
     OptionalDependencyMissingError,
-    ProviderConfigurationError
 )
 from aimonitor.core.event import (
     BaseMCPEvent,
@@ -15,7 +11,8 @@ from aimonitor.core.event import (
     MCPToolsListEvent,
     MCPToolsDescribeEvent,
     MCPUnknownEvent,
-    MCPInitializeEvent
+    MCPInitializeEvent,
+    MCPDiscoverEvent,
 )
 from aimonitor.utils.context import _mcp_message_context
 from aimonitor.utils.security import redact_sensitive_data
@@ -28,21 +25,12 @@ import uuid
 import time
 
 try:
-    from fastmcp.server.middleware.middleware import (
+    from fastmcp.server.middleware import (
         CallNext,
         Middleware,
         MiddlewareContext,
     )
     from fastmcp.server.dependencies import get_http_headers
-    from fastmcp.tools.base import Tool, ToolResult
-    from fastmcp.resources.base import ResourceResult
-    from fastmcp.prompts.base import PromptResult
-    from mcp_types import (
-        CallToolRequestParams,
-        GetPromptRequestParams,
-        ListToolsRequest,
-        ReadResourceRequestParams,
-    )
 except ModuleNotFoundError as e:
     raise OptionalDependencyMissingError(e.name) from e
 
@@ -52,8 +40,38 @@ settings = get_settings()
 
 def _jsonable_result(result: Any) -> Any:
     if isinstance(result, BaseModel):
-        return result.model_dump(mode="json")
+        return result.model_dump(mode="json", by_alias=True)
     return result
+
+
+def _get_attribute(value: Any, *names: str, default: Any = None) -> Any:
+    for name in names:
+        if isinstance(value, dict) and name in value:
+            return value[name]
+        try:
+            return getattr(value, name)
+        except AttributeError:
+            continue
+    return default
+
+
+def _protocol_version(message: Any) -> str | None:
+    params = _get_attribute(message, "params")
+    for candidate in (message, params):
+        version = _get_attribute(candidate, "protocol_version", "protocolVersion")
+        if isinstance(version, str):
+            return version
+
+        metadata = _get_attribute(candidate, "meta", "_meta")
+        if isinstance(metadata, BaseModel):
+            metadata = _jsonable_result(metadata)
+        if isinstance(metadata, dict):
+            version = metadata.get(
+                "io.modelcontextprotocol/protocolVersion"
+            ) or metadata.get("protocol_version") or metadata.get("protocolVersion")
+            if isinstance(version, str):
+                return version
+    return None
 
 
 def _keep_allowed_headers(
@@ -81,6 +99,8 @@ class AIMonitorFastMCPMiddleware(Middleware):
         match context.method:
             case "initialize":
                 enabled = events.notifications
+            case "server/discover":
+                enabled = events.discovery
             case "tools/call" | "tools/list" | "tools/describe":
                 enabled = events.tools
             case "resources/read":
@@ -108,7 +128,10 @@ class AIMonitorFastMCPMiddleware(Middleware):
             # handshake not throught initialize, keep for backwards compatibility
             case "initialize":
                 event = MCPInitializeEvent(timestamp=timestamp)
-                event.operation_category = "handshake/disvocery"
+                event.operation_category = "handshake/discovery"
+            case "server/discover":
+                event = MCPDiscoverEvent(timestamp=timestamp)
+                event.operation_category = "handshake/discovery"
             case "tools/call":
                 event = MCPToolsCallEvent(timestamp=timestamp)
                 event.operation_category = "tools"
@@ -129,6 +152,7 @@ class AIMonitorFastMCPMiddleware(Middleware):
                 event.operation_category = "other"
 
         event.mcp_method = method
+        event.protocolVersion = _protocol_version(context.message)
         event.message_kind = (
             MCPMessageKind.NOTIFICATION
             if context.type == "notification"
@@ -172,20 +196,41 @@ class AIMonitorFastMCPMiddleware(Middleware):
             finally:
                 self.mcp_context.reset(token)
 
-    async def on_initialize(self, context: MiddlewareContext[InitializeRequest], call_next: CallNext[InitializeRequest, InitializeResult | None]) -> InitializeResult | None:
+    async def on_initialize(
+        self,
+        context: MiddlewareContext[Any],
+        call_next: CallNext[Any, Any],
+    ) -> Any:
         """
-        Controls pre-2025/11/25 initialize handshake
+        Observes the legacy initialize handshake.
         """
-        fastmcp_ctx = context.fastmcp_context
         mcp_context = self.mcp_context.get()
         if not isinstance(mcp_context, MCPInitializeEvent):
-            RuntimeError("initialize middleware has no MCPInitializeEvent context")
-        mcp_context.message_kind = MCPMessageKind.NOTIFICATION
+            raise RuntimeError("initialize middleware has no MCPInitializeEvent context")
+        mcp_context.message_kind = MCPMessageKind.REQUEST
         mcp_context.mcp_method = context.method
 
         # No .set(), mcp_context is already a reference to all the chain
         # And is propagated to every function executed in the nesting
         result = await call_next(context)
+        return result
+
+    async def on_discover(
+        self,
+        context: MiddlewareContext[Any],
+        call_next: CallNext[Any, Any],
+    ) -> Any:
+        result = await call_next(context)
+        event = self.mcp_context.get()
+        if not isinstance(event, MCPDiscoverEvent):
+            raise RuntimeError("server/discover middleware has no MCPDiscoverEvent context")
+        if settings.providers.fastmcp.capture.results:
+            captured_result = _jsonable_result(result)
+            event.result = (
+                redact_sensitive_data(captured_result)
+                if isinstance(captured_result, dict)
+                else captured_result
+            )
         return result
 
     async def on_request(
@@ -205,6 +250,9 @@ class AIMonitorFastMCPMiddleware(Middleware):
                 request_context = fastmcp_ctx.request_context
             except ValueError:
                 request_context = None
+
+            if mcp_context.protocolVersion is None:
+                mcp_context.protocolVersion = _protocol_version(request_context)
 
             if request_context is not None:
                 request_id = str(fastmcp_ctx.request_id)
@@ -233,9 +281,9 @@ class AIMonitorFastMCPMiddleware(Middleware):
 
     async def on_call_tool(
         self,
-        context: MiddlewareContext[CallToolRequestParams],
-        call_next: CallNext[CallToolRequestParams, ToolResult],
-    ) -> ToolResult:
+        context: MiddlewareContext[Any],
+        call_next: CallNext[Any, Any],
+    ) -> Any:
         fastmcp_ctx = context.fastmcp_context
         event = self.mcp_context.get()
         if not isinstance(event, MCPToolsCallEvent):
@@ -249,17 +297,13 @@ class AIMonitorFastMCPMiddleware(Middleware):
                 mcp_tool = tool.to_mcp_tool()
                 event.metadata.update(
                     {
-                        "input_schema": getattr(
-                            mcp_tool,
-                            "input_schema",
-                            getattr(mcp_tool, "inputSchema", None),
+                        "input_schema": _get_attribute(
+                            mcp_tool, "input_schema", "inputSchema"
                         ),
-                        "output_schema": getattr(
-                            mcp_tool,
-                            "output_schema",
-                            getattr(mcp_tool, "outputSchema", None),
+                        "output_schema": _get_attribute(
+                            mcp_tool, "output_schema", "outputSchema"
                         ),
-                        "description": mcp_tool.description,
+                        "description": _get_attribute(mcp_tool, "description"),
                     }
                 )
 
@@ -279,9 +323,9 @@ class AIMonitorFastMCPMiddleware(Middleware):
 
     async def on_list_tools(
         self,
-        context: MiddlewareContext[ListToolsRequest],
-        call_next: CallNext[ListToolsRequest, Sequence[Tool]],
-    ) -> Sequence[Tool]:
+        context: MiddlewareContext[Any],
+        call_next: CallNext[Any, Sequence[Any]],
+    ) -> Sequence[Any]:
         event = self.mcp_context.get()
         if not isinstance(event, MCPToolsListEvent):
             raise RuntimeError("tools/list middleware has no MCPToolsListEvent context")
@@ -291,10 +335,14 @@ class AIMonitorFastMCPMiddleware(Middleware):
         if settings.providers.fastmcp.capture.results:
             event.list_tools = [
                 {
-                    "name": tool.name,
-                    "description": tool.description or "",
-                    "input_schema": tool.parameters,
-                    "output_schema": tool.output_schema or {},
+                    "name": _get_attribute(tool, "key", "name", default=""),
+                    "description": _get_attribute(tool, "description") or "",
+                    "input_schema": _get_attribute(
+                        tool, "parameters", "input_schema", "inputSchema", default={}
+                    ),
+                    "output_schema": _get_attribute(
+                        tool, "output_schema", "outputSchema", default={}
+                    ) or {},
                 }
                 for tool in tools
             ]
@@ -302,9 +350,9 @@ class AIMonitorFastMCPMiddleware(Middleware):
 
     async def on_read_resource(
         self,
-        context: MiddlewareContext[ReadResourceRequestParams],
-        call_next: CallNext[ReadResourceRequestParams, ResourceResult],
-    ) -> ResourceResult:
+        context: MiddlewareContext[Any],
+        call_next: CallNext[Any, Any],
+    ) -> Any:
         event = self.mcp_context.get()
         if not isinstance(event, MCPReadResourceEvent):
             raise RuntimeError(
@@ -317,9 +365,11 @@ class AIMonitorFastMCPMiddleware(Middleware):
         if fastmcp_ctx is not None:
             resource = await fastmcp_ctx.fastmcp.get_resource(event.uri)
             if resource is not None:
-                event.name = resource.name
-                event.description = resource.description
-                event.mime_type = resource.mime_type
+                event.name = _get_attribute(resource, "name", default="")
+                event.description = _get_attribute(resource, "description")
+                event.mime_type = _get_attribute(
+                    resource, "mime_type", "mimeType"
+                )
 
         result = await super().on_read_resource(context, call_next)
         event.size = sum(
@@ -337,9 +387,9 @@ class AIMonitorFastMCPMiddleware(Middleware):
 
     async def on_get_prompt(
         self,
-        context: MiddlewareContext[GetPromptRequestParams],
-        call_next: CallNext[GetPromptRequestParams, PromptResult],
-    ) -> PromptResult:
+        context: MiddlewareContext[Any],
+        call_next: CallNext[Any, Any],
+    ) -> Any:
         event = self.mcp_context.get()
         if not isinstance(event, MCPGetPromptEvent):
             raise RuntimeError("prompts/get middleware has no MCPGetPromptEvent context")

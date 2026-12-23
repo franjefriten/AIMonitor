@@ -568,6 +568,7 @@ class FastMCPEventTypeSettings(ConfigModel):
     prompts: bool = Field(default=False, validation_alias="prompts")
     notifications: bool = Field(default=False, validation_alias="notifications")
     other_notifications: bool = Field(default=False, validation_alias="other_notifications")
+    discovery: bool = Field(default=False, validation_alias="discovery")
 
 class FastMCPDataTypeSettings(ConfigModel):
     arguments: bool = Field(default=False, validation_alias="arguments")

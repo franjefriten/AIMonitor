@@ -71,7 +71,7 @@ requires-dist = [
     { name = "aiosqlite", marker = "extra == 'sqlite'", specifier = ">=0.21.0" },
     { name = "anthropic", marker = "extra == 'anthropic'", specifier = ">=1.0.0" },
     { name = "confluent-kafka", marker = "extra == 'kafka'", specifier = ">=2.13.0" },
-    { name = "fastmcp", marker = "extra == 'fastmcp'", specifier = ">=2.9" },
+    { name = "fastmcp", marker = "extra == 'fastmcp'", specifier = ">=3.0,<5.0" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "openai", marker = "extra == 'openai'", specifier = ">=1.66.0" },
     { name = "opentelemetry-api", marker = "python_full_version >= '3.14' and extra == 'opentelemetry'", specifier = ">=1.35.0" },

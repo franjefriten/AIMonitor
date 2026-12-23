@@ -193,6 +193,12 @@ class MCPInitializeEvent(BaseMCPEvent):
     """
     pass
 
+class MCPDiscoverEvent(BaseMCPEvent):
+    """
+    server/discover MCP event
+    """
+    result: Any = Field(default=None, description="Discovery result when result capture is enabled.")
+
 class MCPToolsListEvent(BaseMCPEvent):
     """
     tools/list mcp event

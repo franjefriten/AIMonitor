@@ -8,6 +8,8 @@ from types import SimpleNamespace
 import uuid
 import importlib
 
+fastmcp = pytest.importorskip("fastmcp")
+
 from aimonitor.core.event import BaseSignal
 from aimonitor.sdk.providers.fastmcp import AIMonitorFastMCPMiddleware
 from aimonitor.configs.config import get_settings
@@ -18,14 +20,23 @@ from aimonitor.core.event import (
     MCPMessageKind,
     MCPToolsCallEvent,
     MCPToolsListEvent,
-    MCPInitializeEvent
+    MCPInitializeEvent,
+    MCPDiscoverEvent,
 )
-
-fastmcp = pytest.importorskip("fastmcp")
 
 from fastmcp.server.middleware import MiddlewareContext, CallNext
 from fastmcp.server.middleware import Middleware
-from fastmcp.tools.base import Tool
+
+try:
+    from mcp_types import LATEST_PROTOCOL_VERSION
+except ImportError:
+    LATEST_PROTOCOL_VERSION = ""
+
+_STATELESS_PROTOCOL_VERSION = "2026-07-28"
+_STATELESS_DISCOVERY_SUPPORTED = (
+    LATEST_PROTOCOL_VERSION >= _STATELESS_PROTOCOL_VERSION
+    and hasattr(Middleware, "on_discover")
+)
 
 
 @dataclass 
@@ -243,7 +254,12 @@ async def test_on_call_tool_batch_standard_lifecycle():
     )
     event_sack: List[BaseSignal] = []
     listed_tools = [
-        Tool(name="listed_tool", parameters={"type": "object", "properties": {}})
+        SimpleNamespace(
+            name="listed_tool",
+            description=None,
+            parameters={"type": "object", "properties": {}},
+            output_schema={},
+        )
     ]
 
     class SpyCallNext(CallNext):
@@ -428,7 +444,7 @@ async def test_on_request_headers_allowed_censored(monkeypatch):
     assert len(event_sack) == 1
     assert isinstance(event_sack[0], MCPInitializeEvent)
     assert event_sack[0].mcp_method == "initialize"
-    assert event_sack[0].message_kind == MCPMessageKind.NOTIFICATION
+    assert event_sack[0].message_kind == MCPMessageKind.REQUEST
     captured_headers = event_sack[0].metadata["headers"]
     assert {key.lower(): value for key, value in captured_headers.items()} == {
         "authorization": "********",
@@ -518,4 +534,58 @@ async def test_on_request_empty_header_allowlist_captures_nothing(monkeypatch):
     assert result == "continued"
     assert headers_requested == [True]
     assert event.metadata["headers"] == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.fastmcp
+async def test_discovery_event_is_opt_in():
+    settings.providers.fastmcp.events.discovery = False
+    middleware = AIMonitorFastMCPMiddleware()
+    context = MiddlewareContext(
+        message=SimpleNamespace(),
+        method="server/discover",
+        type="request",
+    )
+    calls = []
+
+    async def call_next(context):
+        calls.append(context.method)
+        return "continued"
+
+    result = await middleware(context, call_next)
+
+    assert result == "continued"
+    assert calls == ["server/discover"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.fastmcp
+@pytest.mark.skipif(
+    not _STATELESS_DISCOVERY_SUPPORTED,
+    reason="Requires FastMCP discovery middleware and the stateless MCP protocol",
+)
+async def test_on_discover_captures_result_without_modifying_it():
+    settings.providers.fastmcp.capture.results = True
+    middleware = AIMonitorFastMCPMiddleware()
+    event = MCPDiscoverEvent()
+    token = middleware.mcp_context.set(event)
+    context = MiddlewareContext(
+        message=SimpleNamespace(),
+        method="server/discover",
+    )
+    discovery_result = {
+        "supportedVersions": [LATEST_PROTOCOL_VERSION],
+        "capabilities": {"tools": {}},
+    }
+
+    async def call_next(context):
+        return discovery_result
+
+    try:
+        result = await middleware.on_discover(context, call_next)
+    finally:
+        middleware.mcp_context.reset(token)
+
+    assert result is discovery_result
+    assert event.result == discovery_result
 

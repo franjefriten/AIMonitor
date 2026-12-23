@@ -33,6 +33,7 @@ def isolate_runtime_instances(monkeypatch, request):
         fastmcp.events.prompts = True
         fastmcp.events.notifications = True
         fastmcp.events.other_notifications = True
+        fastmcp.events.discovery = True
         fastmcp.capture.arguments = True
         fastmcp.capture.results = True
         fastmcp.capture.headers = True
