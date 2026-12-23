@@ -21,7 +21,7 @@ nav:
   - Home: index.md
   - Installation: installation.md
   - Usage Guide: usage.md
-  - FastMCP middleware: fastmcp.md
+  - Integrations: integrations.md
   - Architecture: architecture.md
   - Exporters: exporters.md
   - Healthchecks: healthchecks.md

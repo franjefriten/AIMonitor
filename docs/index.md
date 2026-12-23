@@ -33,7 +33,7 @@ async def fetch_data(user_id: str):
 
 - [Installation](installation.md) - Set up AIMonitor and optional dependencies.
 - [Usage Guide](usage.md) - Bootstrap the SDK and track tools or LLM usage.
-- [FastMCP middleware](fastmcp.md) - Add AIMonitor middleware to a FastMCP server and configure event capture.
+- [Integrations](integrations.md) - Add FastMCP middleware and configure event capture.
 - [Configuration](configuration.md) - Configure the runtime with YAML, JSON, or environment variables.
 - [Exporters](exporters.md) - Inspect built-in exporter contracts and backends.
 - [Healthchecks](healthchecks.md) - Check readiness, liveness, and recovery.

@@ -171,7 +171,7 @@ def add(a: int, b: int) -> int:
     return a + b
 ```
 
-Refer to the [FastMCP middleware guide](docs/fastmcp.md) for middleware setup and
+Refer to the [FastMCP middleware guide](docs/integrations.md#fastmcp-middleware) for middleware setup and
 the [usage guide](docs/usage.md) for general runtime configuration.
 
 ### Track LLM usage

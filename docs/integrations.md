@@ -1,10 +1,12 @@
-# FastMCP middleware
+# Integrations
+
+## FastMCP middleware
 
 AIMonitor provides `AIMonitorFastMCPMiddleware` to observe MCP requests handled
 by a FastMCP server. FastMCP 4.x is the primary target; FastMCP 3.x is supported
 through the compatibility shim. FastMCP 2.x is not supported.
 
-## Install
+### Install
 
 Install AIMonitor with its FastMCP extra:
 
@@ -12,7 +14,7 @@ Install AIMonitor with its FastMCP extra:
 pip install "ai-monitor-sdk[fastmcp]"
 ```
 
-## Attach the middleware
+### Attach the middleware
 
 Add the middleware to the FastMCP server and initialize AIMonitor as part of the
 server lifespan. The example uses the file exporter; configure another enabled
@@ -52,7 +54,7 @@ def add(a: int, b: int) -> int:
 `shutdown_monitor` runs when the FastMCP server lifespan ends, so queued events
 can be flushed during shutdown.
 
-## Configure event capture
+### Configure event capture
 
 FastMCP event categories and payload capture are opt-in. For example, this
 configuration records tool operations and modern protocol discovery, while
