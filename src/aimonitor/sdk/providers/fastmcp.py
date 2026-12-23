@@ -1,3 +1,6 @@
+from fastmcp.server.middleware.middleware import CallNext, MiddlewareContext
+from mcp_types import InitializeRequest, InitializeResult
+
 from aimonitor.core.exceptions import OptionalDependencyMissingError
 from aimonitor.core.event import (
     BaseMCPEvent,
@@ -9,6 +12,7 @@ from aimonitor.core.event import (
     MCPToolsListEvent,
     MCPToolsDescribeEvent,
     MCPUnknownEvent,
+    MCPInitializeEvent
 )
 from aimonitor.utils.context import _mcp_message_context
 from aimonitor.utils.security import redact_sensitive_data
@@ -72,9 +76,14 @@ class AIMonitorFastMCPMiddleware(Middleware):
     ) -> Any:
         timestamp = context.timestamp
         start_time = time.perf_counter()
-        method = getattr(context.message, "method", None)
+        method = context.method
         event: BaseMCPEvent
         match method:
+            # Pre 2025/11/25 stateless update
+            # handshake not throught initialize, keep for backwards compatibility
+            case "initialize":
+                event = MCPInitializeEvent(timestamp=timestamp)
+                event.operation_category = "handshake/disvocery"
             case "tools/call":
                 event = MCPToolsCallEvent(timestamp=timestamp)
                 event.operation_category = "tools"
@@ -138,6 +147,22 @@ class AIMonitorFastMCPMiddleware(Middleware):
             finally:
                 self.mcp_context.reset(token)
 
+    async def on_initialize(self, context: MiddlewareContext[InitializeRequest], call_next: CallNext[InitializeRequest, InitializeResult | None]) -> InitializeResult | None:
+        """
+        Controls pre-2025/11/25 initialize handshake
+        """
+        fastmcp_ctx = context.fastmcp_context
+        mcp_context = self.mcp_context.get()
+        if not isinstance(mcp_context, MCPInitializeEvent):
+            RuntimeError("initialize middleware has no MCPInitializeEvent context")
+        mcp_context.message_kind = MCPMessageKind.NOTIFICATION
+        mcp_context.mcp_method = context.method
+
+        # No .set(), mcp_context is already a reference to all the chain
+        # And is propagated to every function executed in the nesting
+        result = await call_next(context)
+        return result
+
     async def on_request(
         self,
         context: MiddlewareContext[Any],
@@ -149,7 +174,7 @@ class AIMonitorFastMCPMiddleware(Middleware):
         fastmcp_ctx = context.fastmcp_context
         mcp_context = self.mcp_context.get()
         mcp_context.message_kind = MCPMessageKind.REQUEST
-        mcp_context.mcp_method = context.message.method
+        mcp_context.mcp_method = context.method
         if fastmcp_ctx:
             try:
                 request_context = fastmcp_ctx.request_context
@@ -311,3 +336,5 @@ class AIMonitorFastMCPMiddleware(Middleware):
         if event.description is None:
             event.description = result.description
         return result
+
+

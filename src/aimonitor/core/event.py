@@ -182,7 +182,16 @@ class BaseMCPEvent(BaseSignal):
     mcp_method: Optional[str | None] = None # "Type of mcp action/method: notification/initialized, tools/call, tools/list, etc."
     operation_category: Optional[str | None] = None # "Type of operation such as tool, resource, prompt, lifecycle, etc."
     message_kind: Optional[MCPMessageKind] = Field(default=MCPMessageKind.UNKNOWN)
+    protocolVersion: Optional[str] | None = None
 
+# Pre 2025/11/25 stateless update
+# handshake not throught initialize, keep for backwards compatibility
+# Will not be used for full stateless mcp
+class MCPInitializeEvent(BaseMCPEvent):
+    """
+    initialize mcp event
+    """
+    pass
 
 class MCPToolsListEvent(BaseMCPEvent):
     """

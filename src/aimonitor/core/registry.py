@@ -364,7 +364,7 @@ class ExporterRegistry:
 
         return True
 
-    def register(self, exporter: ProtocolExporter):
+    def register(self, exporter: ProtocolExporter | BaseExporter):
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:

@@ -21,6 +21,7 @@ def isolate_runtime_instances(monkeypatch, request):
     for module_name in (
         "aimonitor.bootstrap",
         "aimonitor.sdk.native.observability",
+        "aimonitor.sdk.providers.fastmcp"
     ):
         module = sys.modules.get(module_name)
         if module is not None and getattr(module, "registry", None) is previous_registry:
