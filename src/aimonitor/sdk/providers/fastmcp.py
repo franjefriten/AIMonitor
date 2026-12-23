@@ -1,7 +1,10 @@
 from fastmcp.server.middleware.middleware import CallNext, MiddlewareContext
 from mcp_types import InitializeRequest, InitializeResult
 
-from aimonitor.core.exceptions import OptionalDependencyMissingError
+from aimonitor.core.exceptions import (
+    OptionalDependencyMissingError,
+    ProviderConfigurationError
+)
 from aimonitor.core.event import (
     BaseMCPEvent,
     MCPMessageKind,
@@ -68,6 +71,28 @@ class AIMonitorFastMCPMiddleware(Middleware):
     def __init__(self) -> None:
         super().__init__()
         self.mcp_context = _mcp_message_context
+
+    async def __call__(
+        self,
+        context: MiddlewareContext[Any],
+        call_next: CallNext[Any, Any],
+    ) -> Any:
+        events = settings.providers.fastmcp.events
+        match context.method:
+            case "initialize":
+                enabled = events.notifications
+            case "tools/call" | "tools/list" | "tools/describe":
+                enabled = events.tools
+            case "resources/read":
+                enabled = events.resources
+            case "prompts/get":
+                enabled = events.prompts
+            case _:
+                enabled = events.other_notifications
+
+        if not enabled:
+            return await call_next(context)
+        return await super().__call__(context, call_next)
 
     async def on_message(
         self,

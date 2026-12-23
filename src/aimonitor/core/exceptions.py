@@ -56,7 +56,7 @@ class EnvSecretNotFoundError(ConfigurationError):
     def __str__(self):
         return f"ConfigurationError: {self.message}"
 
-class ExporterConfigurationError(AIMonitorError):
+class ExporterConfigurationError(ConfigurationError):
     """
     Exception raised for errors in the configuration of an exporter within the AIMonitor application.
     It should not be confused with a general `ConfigurationError`; it specifically pertains to exporter-related configuration issues.
@@ -77,6 +77,22 @@ class ExporterConfigurationError(AIMonitorError):
 
     def __str__(self):
         return f"ExporterConfigurationError: {self.message}"
+
+
+class ProviderConfigurationError(ConfigurationError):
+
+    def __init__(self, message: str, provider: str):
+        self.message = message
+        self.provider = provider
+        super().__init__(f"Provider configuration error: {message}")
+
+    def __repr__(self):
+        return f"ProviderConfigurationError(provider={self.provider}, message={self.message})"
+
+    def __str__(self):
+        return f"ProviderConfigurationError({self.provider}): {self.message}"
+
+    
 
 
 class OptionalDependencyMissingError(AIMonitorError, ImportError):

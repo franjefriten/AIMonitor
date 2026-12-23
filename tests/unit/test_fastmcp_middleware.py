@@ -38,6 +38,7 @@ class Message:
 @pytest.mark.asyncio
 @pytest.mark.fastmcp
 async def test_on_message_hook():
+    get_settings().providers.fastmcp.events.notifications = True
     msg = Message(
         jsonrpc = "2.0",
         id = 1,
@@ -114,6 +115,7 @@ async def test_on_message_hook():
 @pytest.mark.fastmcp
 async def test_on_call_tool_batch_standard_lifecycle():
     get_settings().providers.fastmcp.capture.arguments = True
+    get_settings().providers.fastmcp.events.tools = True
 
     msg_discovery = Message(
         jsonrpc="2.0",
@@ -243,4 +245,24 @@ async def test_on_call_tool_batch_standard_lifecycle():
     assert isinstance(event_sack[2], MCPToolsCallEvent)
     assert event_sack[2].tool_name == "tool_2"
     assert event_sack[0].message_kind == MCPMessageKind.REQUEST
+
+
+@pytest.mark.asyncio
+@pytest.mark.fastmcp
+async def test_disabled_event_skips_middleware_hooks():
+    context = MiddlewareContext(
+        message=Params(name="tool", arguments={}),
+        method="tools/call",
+    )
+    response = object()
+
+    async def call_next(context: MiddlewareContext[Any]):
+        assert context.method == "tools/call"
+        return response
+
+    middleware = AIMonitorFastMCPMiddleware()
+    result = await middleware(context, call_next)
+
+    assert result is response
+    assert registry._queue is None
 
