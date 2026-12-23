@@ -10,11 +10,11 @@ import asyncio
 import pytest
 
 
-@pytest.fixture(autouse=True)
-def enable_span_tracking():
-    get_settings().tracking.track_mcp = True
-    get_settings().tracking.track_metrics = True
-    get_settings().tracking.track_spans = True
+#@pytest.fixture(autouse=True)
+#def enable_span_tracking():
+#    get_settings().tracking.track_mcp = True
+#    get_settings().tracking.track_metrics = True
+#    get_settings().tracking.track_spans = True
 
 
 @pytest.mark.asyncio

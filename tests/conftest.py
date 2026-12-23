@@ -12,7 +12,32 @@ from aimonitor.core.registry import ExporterRegistry
 @pytest.fixture(autouse=True)
 def isolate_runtime_instances(monkeypatch, request):
     """Give each test an independent runtime registry and clean settings."""
-    get_settings().reset()
+    settings = get_settings()
+    settings.reset()
+    module_name = request.module.__name__.rsplit(".", 1)[-1]
+    if module_name != "test_bootstrap_config":
+        settings.tracking.enabled = True
+        settings.tracking.track_metrics = True
+        settings.tracking.track_mcp = True
+        settings.tracking.track_logs = True
+        settings.tracking.track_spans = True
+        settings.tracking.track_tokens = True
+        settings.tracking.track_tool_calls = True
+        settings.health.healthcheck_enabled = True
+
+    if module_name == "test_fastmcp_middleware":
+        fastmcp = settings.providers.fastmcp
+        fastmcp.enabled = True
+        fastmcp.events.tools = True
+        fastmcp.events.resources = True
+        fastmcp.events.prompts = True
+        fastmcp.events.notifications = True
+        fastmcp.events.other_notifications = True
+        fastmcp.capture.arguments = True
+        fastmcp.capture.results = True
+        fastmcp.capture.headers = True
+        fastmcp.capture.allowed_headers = ["content-type"]
+
     registry_module = importlib.import_module("aimonitor.core.registry")
     previous_registry = registry_module.registry
     test_registry = ExporterRegistry()

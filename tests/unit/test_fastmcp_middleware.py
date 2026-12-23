@@ -21,6 +21,7 @@ fastmcp = pytest.importorskip("fastmcp")
 
 from fastmcp.server.middleware import MiddlewareContext, CallNext
 from fastmcp.server.middleware import Middleware
+from fastmcp.tools.base import Tool
 
 @dataclass 
 class Params:
@@ -38,7 +39,6 @@ class Message:
 @pytest.mark.asyncio
 @pytest.mark.fastmcp
 async def test_on_message_hook():
-    get_settings().providers.fastmcp.events.notifications = True
     msg = Message(
         jsonrpc = "2.0",
         id = 1,
@@ -114,9 +114,6 @@ async def test_on_message_hook():
 @pytest.mark.asyncio
 @pytest.mark.fastmcp
 async def test_on_call_tool_batch_standard_lifecycle():
-    get_settings().providers.fastmcp.capture.arguments = True
-    get_settings().providers.fastmcp.events.tools = True
-
     msg_discovery = Message(
         jsonrpc="2.0",
         id=0,
@@ -178,6 +175,9 @@ async def test_on_call_tool_batch_standard_lifecycle():
         method = "tools/call"
     )
     event_sack: List[BaseSignal] = []
+    listed_tools = [
+        Tool(name="listed_tool", parameters={"type": "object", "properties": {}})
+    ]
 
     class SpyCallNext(CallNext):
         def __call__(self, context: MiddlewareContext[Any]) -> Awaitable[Any]:
@@ -189,6 +189,8 @@ async def test_on_call_tool_batch_standard_lifecycle():
                     return self._call().__await__()
 
                 async def _call(self):
+                    if context.method == "tools/list":
+                        return listed_tools
                     return context.method
                 
             return AwaitableClass()
@@ -234,12 +236,14 @@ async def test_on_call_tool_batch_standard_lifecycle():
     )
     if registry._queue:
         await registry._queue.join()
-    assert result_list == "tools/list"
+    assert result_list == listed_tools
     assert result_1 == "tools/call"
     assert result_2 == "tools/call"
     assert result_3 == "tools/call"
     assert len(event_sack) == 4
     assert isinstance(event_sack[0], MCPToolsListEvent)
+    assert event_sack[0].total_num_tools == 1
+    assert event_sack[0].list_tools[0]["name"] == "listed_tool"
     assert isinstance(event_sack[1], MCPToolsCallEvent)
     assert event_sack[1].args == {"some_arg": 12}
     assert isinstance(event_sack[2], MCPToolsCallEvent)
@@ -250,6 +254,7 @@ async def test_on_call_tool_batch_standard_lifecycle():
 @pytest.mark.asyncio
 @pytest.mark.fastmcp
 async def test_disabled_event_skips_middleware_hooks():
+    get_settings().providers.fastmcp.events.tools = False
     context = MiddlewareContext(
         message=Params(name="tool", arguments={}),
         method="tools/call",

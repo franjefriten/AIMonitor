@@ -267,7 +267,7 @@ class AppSettings(ConfigModel):
 
 
 class TrackingSettings(ConfigModel):
-    enabled: bool = Field(default=True, description="Whether general tracking is enabled")
+    enabled: bool = Field(default=False, description="Whether general tracking is enabled")
     track_metrics: bool = Field(
         default=False,
         validation_alias=AliasChoices(*_TRACK_METRICS_ALIASES),
@@ -302,7 +302,7 @@ class TrackingSettings(ConfigModel):
 
 class HealthSettings(ConfigModel):
     healthcheck_enabled: bool = Field(
-        default=True,
+        default=False,
         validation_alias=AliasChoices(*_HEALTHCHECK_ENABLED_ALIASES),
         description="Whether the background exporter healthcheck loop is enabled",
     )

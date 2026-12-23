@@ -1,11 +1,15 @@
 import os
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from aimonitor.bootstrap import initialize_monitor, shutdown_monitor
-from aimonitor.configs.config import AIMonitorSettings, get_settings
+from aimonitor.configs.config import (
+    AIMonitorSettings,
+    get_settings,
+)
 from aimonitor.core.event import SignalType
 from aimonitor.core.registry import registry
 from aimonitor.exporters.base import BaseExporter
@@ -17,6 +21,30 @@ def clear_aimonitor_env(monkeypatch):
     for key in list(os.environ):
         if key.startswith("AIMONITOR_"):
             monkeypatch.delenv(key, raising=False)
+
+
+def _enabled_boolean_paths(value: Any, prefix: str = "") -> list[str]:
+    if isinstance(value, bool):
+        return [prefix] if value else []
+    if isinstance(value, dict):
+        return [
+            path
+            for key, item in value.items()
+            for path in _enabled_boolean_paths(item, f"{prefix}.{key}".strip("."))
+        ]
+    if isinstance(value, list):
+        return [
+            path
+            for index, item in enumerate(value)
+            for path in _enabled_boolean_paths(item, f"{prefix}[{index}]")
+        ]
+    return []
+
+
+def test_all_boolean_settings_are_opt_in_by_default():
+    settings = AIMonitorSettings()
+
+    assert _enabled_boolean_paths(settings.model_dump()) == []
 
 
 @pytest.mark.asyncio
@@ -180,7 +208,7 @@ async def test_shutdown_monitor_resets_settings():
 
     await shutdown_monitor()
 
-    assert settings.health.healthcheck_enabled is True
+    assert settings.health.healthcheck_enabled is False
 
 
 @pytest.mark.asyncio
