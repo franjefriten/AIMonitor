@@ -190,7 +190,6 @@ Before:
 from core.event import MCPToolsCallEvent
 from exporters.base import BaseExporter
 from configs.config import get_settings
-from telemetry.api import telemetry_producer
 from utils.logger import logger
 from bootstrap import initialize_monitor
 ```

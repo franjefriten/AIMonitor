@@ -162,11 +162,10 @@ settings.security.sensitive_keys.add("custom_secret")
 
 ## SDK health
 
-Readiness is derived from the registry's exporter health snapshot. AIMonitor
-does not send internal healthcheck signals to a separate OpenTelemetry provider.
+Readiness is derived from the registry's exporter health snapshot.
 
 ```python
-from aimonitor.sdk import get_process_liveness, get_sdk_readiness
+from aimonitor.sdk.health import get_process_liveness, get_sdk_readiness
 
 liveness = await get_process_liveness()
 readiness = await get_sdk_readiness()

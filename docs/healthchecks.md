@@ -5,7 +5,7 @@ AIMonitor provides a small asynchronous Python API for health information. It do
 ## Available functions
 
 ```python
-from aimonitor.sdk import get_process_liveness, get_sdk_readiness
+from aimonitor.sdk.health import get_process_liveness, get_sdk_readiness
 
 liveness = await get_process_liveness()
 readiness = await get_sdk_readiness()
@@ -67,7 +67,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from aimonitor.bootstrap import initialize_monitor, shutdown_monitor
-from aimonitor.sdk import get_process_liveness, get_sdk_readiness
+from aimonitor.sdk.health import get_process_liveness, get_sdk_readiness
 
 
 @asynccontextmanager

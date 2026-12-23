@@ -83,8 +83,8 @@ metadata are not exported by default.
 
 The `ExporterRegistry` owns the authoritative health snapshot for registered
 exporters and aggregate SDK readiness. The public liveness and readiness helpers
-in `aimonitor.sdk` read process state and this snapshot. There is no separate
-internal telemetry API or provider for health transitions.
+in `aimonitor.sdk.health` read process state and this snapshot. Health
+transitions are represented by the registry snapshot.
 
 User-facing signals use the same registry for delivery to configured exporters.
 The OpenTelemetry exporter is an ordinary event exporter and does not own or

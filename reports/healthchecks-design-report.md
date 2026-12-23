@@ -13,11 +13,10 @@ The design is incremental and should support learning about state, lifecycle, co
 
 ## 2. Current state
 
-The public API separates three concepts:
+The public SDK health API separates two concepts:
 
 - `get_process_liveness()` is cheap and must not contact external dependencies.
 - `get_sdk_readiness()` reports registered exporters and their dependencies.
-- `get_telemetry_status()` checks local OpenTelemetry provider availability.
 
 `get_sdk_readiness()` reads the cached snapshot in `ExporterRegistry`. It does not perform extra probes during a request, and the snapshot is the source of truth.
 
@@ -319,21 +318,14 @@ Before calling the design stable:
 - Confirm that unit tests pass without external services.
 - Document how external integration fixtures are enabled.
 
-## 16. Telemetry producer and consumer contract
+## 16. SDK health API contract
 
-The telemetry API has two explicit responsibilities:
-
-- `TelemetryProducer` emits SDK observations.
-- `TelemetryConsumer` reads registry health and local OpenTelemetry status.
-
-The producer never owns health state. The registry owns snapshots, transitions, counters, and recovery.
-
-Canonical public functions:
+The public health helpers are available from `aimonitor.sdk.health`:
 
 ```python
 get_process_liveness
 get_sdk_readiness
-get_telemetry_status
 ```
 
-The legacy `get_liveness()`, `get_readiness()`, `track_*`, and exporter-`describe()`-based status helpers should not remain public.
+Liveness reports local process state. Readiness returns the registry-owned
+health snapshot without triggering additional exporter probes.

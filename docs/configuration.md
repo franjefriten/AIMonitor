@@ -280,8 +280,7 @@ The exporter constructors also have explicit standalone defaults. Bootstrap pass
 - `health.healthcheck_recovery_timeout`
 
 These control the registry-owned background healthcheck and recovery loop. The
-registry snapshot is authoritative; internal OpenTelemetry health reporting is
-not part of the SDK.
+registry snapshot is authoritative for exporter health and recovery state.
 
 ### Kafka exporter
 

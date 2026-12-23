@@ -23,7 +23,7 @@ You are encouraged to review the source code and documentation to evaluate wheth
 - 📤 **Multiple Exporters** — File, SQLite, Prometheus, Redis, Kafka, Webhook, OpenTelemetry
 - 🔐 **Sensitive Data Redaction** — Automatically masks API keys and secrets
 - 🛡️ **Authentication for exporters** — The sdk provides an authentication layer for safe monitoring 
-- 🧠 **Internal Telemetry** — Optional SDK observability via OpenTelemetry
+- 🧠 **Healthcheck system** — Native api-exposable health tracking of exporters
 - ⚡ **Async-first** — Built for async workflows
 - 🛠️ **Extensible** — Simple interface for custom exporters
 

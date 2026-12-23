@@ -270,8 +270,8 @@ The Kafka exporter should use the exception model as follows:
    Kafka exception as `__cause__`.
 7. Do not publish a healthcheck event to a reserved Kafka topic.
 8. Use metadata or an equivalent broker connectivity probe for healthchecks.
-9. Keep internal telemetry for healthcheck observations explicitly configured
-   through `configure_internal_telemetry()`, not through settings.
+9. Keep exporter health and recovery state in the registry-owned snapshot,
+   separate from user-facing event exports.
 
 A successful delivery future means Kafka acknowledged the record according to
 the producer acknowledgement configuration. It does not mean that a consumer
@@ -358,4 +358,4 @@ errors. The most valuable distinctions are:
 This model gives applications stable handling points while retaining the
 original backend failure for diagnosis. It also supports the current registry
 health semantics and keeps Kafka healthchecks separate from application event
-topics and internal telemetry.
+topics.
